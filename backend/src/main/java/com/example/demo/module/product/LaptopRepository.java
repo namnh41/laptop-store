@@ -15,16 +15,29 @@ public interface LaptopRepository extends JpaRepository<Laptop, Long> {
 
     Optional<Laptop> findBySlug(String slug);
 
-    // Tìm kiếm + lọc có phân trang
-    @Query("""
+    boolean existsByName(String name);
+    boolean existsBySlug(String slug);
+
+    // Tìm kiếm + lọc có phân trang, đếm variant count
+    @Query(value = """
         SELECT l FROM Laptop l
+        LEFT JOIN FETCH l.variants v
         WHERE l.isActive = true
           AND (:brandId IS NULL OR l.brand.id = :brandId)
           AND (:categoryId IS NULL OR l.category.id = :categoryId)
           AND (:minPrice IS NULL OR l.basePrice >= :minPrice)
           AND (:maxPrice IS NULL OR l.basePrice <= :maxPrice)
           AND (:keyword IS NULL OR LOWER(l.name) LIKE LOWER(CONCAT('%', :keyword, '%')))
-    """)
+        """,
+            countQuery = """
+        SELECT COUNT(l) FROM Laptop l
+        WHERE l.isActive = true
+          AND (:brandId IS NULL OR l.brand.id = :brandId)
+          AND (:categoryId IS NULL OR l.category.id = :categoryId)
+          AND (:minPrice IS NULL OR l.basePrice >= :minPrice)
+          AND (:maxPrice IS NULL OR l.basePrice <= :maxPrice)
+          AND (:keyword IS NULL OR LOWER(l.name) LIKE LOWER(CONCAT('%', :keyword, '%')))
+        """)
     Page<Laptop> search(
             @Param("brandId")    Integer brandId,
             @Param("categoryId") Integer categoryId,

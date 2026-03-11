@@ -17,4 +17,5 @@ public class VariantResponse {
     private Integer stock;
     private List<OptionValueResponse> options; // [{type: "RAM", value: "16GB"}, ...]
     private List<String> images;          // Ảnh riêng theo màu
+    private String variantInfo; // "CPU: i7 | RAM: 16GB | Storage: 512GB"
 }

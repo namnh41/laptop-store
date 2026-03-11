@@ -27,6 +27,5 @@ public class LaptopRequest {
     public String os;
     public BigDecimal weight;
 
-    @NotNull @Positive(message = "Giá phải lớn hơn 0")
     public BigDecimal basePrice;
 }

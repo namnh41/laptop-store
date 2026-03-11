@@ -19,23 +19,11 @@
 
             <!-- Giá -->
             <div class="mt-auto">
-                <div v-if="laptop.salePrice" class="mb-1">
-                    <span class="text-danger fw-bold fs-5">
-                        {{ formatPrice(laptop.salePrice) }}
-                    </span>
-                    <span class="text-muted text-decoration-line-through ms-2 small">
-                        {{ formatPrice(laptop.basePrice) }}
-                    </span>
-                </div>
-                <div v-else>
-                    <span class="text-danger fw-bold fs-5">
-                        {{ formatPrice(laptop.basePrice) }}
-                    </span>
-                </div>
-                <p class="text-muted small mb-2">Từ {{ formatPrice(laptop.basePrice) }}</p>
-
-                <!-- Nút xem chi tiết -->
-                <RouterLink :to="`/laptops/${laptop.slug}`" class="btn btn-outline-primary btn-sm w-100">
+                <p class="text-muted small mb-1">Giá từ</p>
+                <span class="text-danger fw-bold fs-5">
+                    {{ formatPrice(laptop.basePrice) }}
+                </span>
+                <RouterLink :to="`/laptops/${laptop.slug}`" class="btn btn-outline-primary btn-sm w-100 mt-2">
                     Xem chi tiết
                 </RouterLink>
             </div>

@@ -23,8 +23,8 @@ public class ProductService {
     // ==================== LAPTOP ====================
 
     public Page<Laptop> search(Integer brandId, Integer categoryId,
-                                BigDecimal minPrice, BigDecimal maxPrice,
-                                String keyword, Pageable pageable) {
+                               BigDecimal minPrice, BigDecimal maxPrice,
+                               String keyword, Pageable pageable) {
         return laptopRepository.search(brandId, categoryId, minPrice, maxPrice, keyword, pageable);
     }
 
@@ -40,6 +40,12 @@ public class ProductService {
 
     @Transactional
     public Laptop createLaptop(Laptop laptop) {
+        if (laptopRepository.existsByName(laptop.getName())) {
+            throw new RuntimeException("Laptop '" + laptop.getName() + "' đã tồn tại trong hệ thống!");
+        }
+        if (laptopRepository.existsBySlug(laptop.getSlug())) {
+            throw new RuntimeException("Slug '" + laptop.getSlug() + "' đã tồn tại!");
+        }
         return laptopRepository.save(laptop);
     }
 
@@ -84,7 +90,12 @@ public class ProductService {
         if (variantRepository.existsBySku(variant.getSku())) {
             throw new RuntimeException("SKU đã tồn tại: " + variant.getSku());
         }
-        return variantRepository.save(variant);
+        LaptopVariant saved = variantRepository.save(variant);
+        // Tự động cập nhật basePrice của laptop
+        updateLaptopBasePrice(variant.getLaptop().getId());
+        // Fetch lại để có đủ optionType relationship
+        return variantRepository.findByIdWithOptions(saved.getId())
+                .orElse(saved);
     }
 
     @Transactional
@@ -95,6 +106,34 @@ public class ProductService {
     }
 
     @Transactional
+    public LaptopVariant updateVariant(Long variantId, LaptopVariant updated) {
+        LaptopVariant variant = findVariantById(variantId);
+        variant.setSku(updated.getSku());
+        variant.setPrice(updated.getPrice());
+        variant.setSalePrice(updated.getSalePrice());
+        variant.setStock(updated.getStock());
+        variant.setIsActive(updated.getIsActive());
+        // Cập nhật optionValues
+        if (updated.getOptionValues() != null) {
+            variant.setOptionValues(updated.getOptionValues());
+        }
+        LaptopVariant saved = variantRepository.save(variant);
+        // Tự động cập nhật basePrice của laptop
+        updateLaptopBasePrice(variant.getLaptop().getId());
+        // Fetch lại để có đủ optionType relationship
+        return variantRepository.findByIdWithOptions(saved.getId()).orElse(saved);
+    }
+
+    @Transactional
+    public void deleteVariant(Long variantId) {
+        LaptopVariant variant = findVariantById(variantId);
+        Long laptopId = variant.getLaptop().getId();
+        variantRepository.delete(variant);
+        // Tự động cập nhật basePrice sau khi xóa
+        updateLaptopBasePrice(laptopId);
+    }
+
+    @Transactional
     public void decreaseStock(Long variantId, int quantity) {
         LaptopVariant variant = findVariantById(variantId);
         if (variant.getStock() < quantity) {
@@ -102,6 +141,16 @@ public class ProductService {
         }
         variant.setStock(variant.getStock() - quantity);
         variantRepository.save(variant);
+    }
+
+    // Tự động cập nhật basePrice = giá thấp nhất trong các variants
+    @Transactional
+    public void updateLaptopBasePrice(Long laptopId) {
+        variantRepository.findMinPriceByLaptopId(laptopId).ifPresent(minPrice -> {
+            Laptop laptop = findById(laptopId);
+            laptop.setBasePrice(minPrice);
+            laptopRepository.save(laptop);
+        });
     }
 
     // ==================== BRAND & CATEGORY ====================
@@ -128,6 +177,11 @@ public class ProductService {
 
     public List<OptionType> getAllOptionTypes() {
         return optionTypeRepository.findAllByOrderBySortOrderAsc();
+    }
+
+    public OptionValue findOptionValueById(Integer id) {
+        return optionValueRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("OptionValue không tồn tại: " + id));
     }
 
     public List<OptionValue> getOptionValuesByType(Integer optionTypeId) {

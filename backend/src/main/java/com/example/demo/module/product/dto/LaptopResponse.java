@@ -23,5 +23,7 @@ public class LaptopResponse {
     private BigDecimal weight;
     private List<VariantResponse> variants;
     private List<String> images;          // URL ảnh chung
+    private Integer variantCount;          // Số biến thể
+
 }
 

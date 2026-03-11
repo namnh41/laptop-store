@@ -21,8 +21,6 @@ import java.util.stream.Collectors;
 public class ProductController {
 
     private final ProductService productService;
-    private final OptionValueRepository optionValueRepository;
-
 
     // ==================== PUBLIC ====================
 
@@ -46,6 +44,25 @@ public class ProductController {
                 .search(brandId, categoryId, minPrice, maxPrice, keyword, pageable)
                 .map(this::toResponse);
 
+        return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    // GET /laptops/option-types — lấy tất cả option types kèm values (phải đặt TRƯỚC /{slug})
+    @GetMapping("/option-types")
+    public ResponseEntity<ApiResponse<List<OptionTypeResponse>>> getOptionTypes() {
+        List<OptionTypeResponse> result = productService.getAllOptionTypes().stream().map(ot -> {
+            OptionTypeResponse dto = new OptionTypeResponse();
+            dto.id          = ot.getId();
+            dto.name        = ot.getName();
+            dto.displayName = ot.getDisplayName();
+            dto.values      = productService.getOptionValuesByType(ot.getId()).stream().map(ov -> {
+                OptionValueItemResponse item = new OptionValueItemResponse();
+                item.id    = ov.getId();
+                item.value = ov.getValue();
+                return item;
+            }).collect(Collectors.toList());
+            return dto;
+        }).collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 
@@ -128,15 +145,46 @@ public class ProductController {
         variant.setSalePrice(request.salePrice);
         variant.setStock(request.stock);
 
-        // Map optionValueIds → OptionValue entities
+        // Map optionValueIds → OptionValue entities (fetch từ DB để có đủ relationship)
         List<OptionValue> optionValues = request.optionValueIds.stream()
-                .map(ovId -> optionValueRepository.findById(ovId)
-                        .orElseThrow(() -> new RuntimeException("OptionValue không tồn tại: " + ovId)))
+                .map(productService::findOptionValueById)
                 .collect(Collectors.toList());
         variant.setOptionValues(optionValues);
 
         LaptopVariant saved = productService.createVariant(variant);
         return ResponseEntity.ok(ApiResponse.success("Thêm variant thành công", toVariantResponse(saved)));
+    }
+
+    // PUT /laptops/variants/{variantId}
+    @PutMapping("/variants/{variantId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<VariantResponse>> updateVariant(
+            @PathVariable Long variantId,
+            @Valid @RequestBody VariantRequest request) {
+
+        // Map optionValueIds → OptionValue entities
+        List<OptionValue> optionValues = request.optionValueIds.stream()
+                .map(productService::findOptionValueById)
+                .collect(Collectors.toList());
+
+        LaptopVariant updated = new LaptopVariant();
+        updated.setSku(request.sku);
+        updated.setPrice(request.price);
+        updated.setSalePrice(request.salePrice);
+        updated.setStock(request.stock);
+        updated.setOptionValues(optionValues);
+        updated.setIsActive(true);
+
+        LaptopVariant saved = productService.updateVariant(variantId, updated);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật variant thành công", toVariantResponse(saved)));
+    }
+
+    // DELETE /laptops/variants/{variantId}
+    @DeleteMapping("/variants/{variantId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Void>> deleteVariant(@PathVariable Long variantId) {
+        productService.deleteVariant(variantId);
+        return ResponseEntity.ok(ApiResponse.success("Xóa variant thành công"));
     }
 
     // PATCH /laptops/variants/{variantId}/stock
@@ -161,6 +209,10 @@ public class ProductController {
         dto.setBasePrice(laptop.getBasePrice());
         dto.setBrandName(laptop.getBrand().getName());
         dto.setCategoryName(laptop.getCategory().getName());
+        // Đếm số variant active
+        int count = laptop.getVariants() == null ? 0 :
+                (int) laptop.getVariants().stream().filter(v -> v.getIsActive()).count();
+        dto.setVariantCount(count);
         return dto;
     }
 
@@ -200,14 +252,25 @@ public class ProductController {
         dto.setStock(variant.getStock());
 
         if (variant.getOptionValues() != null) {
-            dto.setOptions(variant.getOptionValues().stream().map(ov -> {
+            List<OptionValueResponse> options = variant.getOptionValues().stream().map(ov -> {
                 OptionValueResponse ovDto = new OptionValueResponse();
                 ovDto.setId(ov.getId());
-                ovDto.setType(ov.getOptionType().getName());
-                ovDto.setDisplayName(ov.getOptionType().getDisplayName());
+                // Null-safe: fetch optionType nếu có
+                if (ov.getOptionType() != null) {
+                    ovDto.setType(ov.getOptionType().getName());
+                    ovDto.setDisplayName(ov.getOptionType().getDisplayName());
+                }
                 ovDto.setValue(ov.getValue());
                 return ovDto;
-            }).collect(Collectors.toList()));
+            }).collect(Collectors.toList());
+            dto.setOptions(options);
+
+            // Set variantInfo để hiện cột cấu hình trong Admin
+            String variantInfo = options.stream()
+                    .filter(o -> o.getDisplayName() != null && o.getValue() != null)
+                    .map(o -> o.getDisplayName() + ": " + o.getValue())
+                    .collect(Collectors.joining(" | "));
+            dto.setVariantInfo(variantInfo);
         }
 
         if (variant.getImages() != null) {
@@ -246,7 +309,7 @@ public class ProductController {
         laptop.setIsTouchscreen(request.isTouchscreen != null && request.isTouchscreen);
         laptop.setOs(request.os);
         laptop.setWeight(request.weight);
-        laptop.setBasePrice(request.basePrice);
+        laptop.setBasePrice(request.basePrice != null ? request.basePrice : BigDecimal.ZERO);
 
         Brand brand = new Brand();
         brand.setId(request.brandId);
