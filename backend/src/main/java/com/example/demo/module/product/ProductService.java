@@ -38,42 +38,6 @@ public class ProductService {
                 .orElseThrow(() -> new RuntimeException("Laptop không tồn tại: " + slug));
     }
 
-    @Transactional
-    public Laptop createLaptop(Laptop laptop) {
-        if (laptopRepository.existsByName(laptop.getName())) {
-            throw new RuntimeException("Laptop '" + laptop.getName() + "' đã tồn tại trong hệ thống!");
-        }
-        if (laptopRepository.existsBySlug(laptop.getSlug())) {
-            throw new RuntimeException("Slug '" + laptop.getSlug() + "' đã tồn tại!");
-        }
-        return laptopRepository.save(laptop);
-    }
-
-    @Transactional
-    public Laptop updateLaptop(Long id, Laptop updated) {
-        Laptop laptop = findById(id);
-        laptop.setName(updated.getName());
-        laptop.setDescription(updated.getDescription());
-        laptop.setThumbnail(updated.getThumbnail());
-        laptop.setPanelType(updated.getPanelType());
-        laptop.setIsTouchscreen(updated.getIsTouchscreen());
-        laptop.setOs(updated.getOs());
-        laptop.setWeight(updated.getWeight());
-        laptop.setBasePrice(updated.getBasePrice());
-        laptop.setIsActive(updated.getIsActive());
-        laptop.setBrand(updated.getBrand());
-        laptop.setCategory(updated.getCategory());
-        return laptopRepository.save(laptop);
-    }
-
-    @Transactional
-    public void softDeleteLaptop(Long id) {
-        Laptop laptop = findById(id);
-        laptop.setDeletedAt(java.time.LocalDateTime.now());
-        laptop.setIsActive(false);
-        laptopRepository.save(laptop);
-    }
-
     // ==================== VARIANT ====================
 
     public List<LaptopVariant> getVariantsByLaptopId(Long laptopId) {
@@ -86,52 +50,12 @@ public class ProductService {
     }
 
     @Transactional
-    public LaptopVariant createVariant(LaptopVariant variant) {
-        if (variantRepository.existsBySku(variant.getSku())) {
-            throw new RuntimeException("SKU đã tồn tại: " + variant.getSku());
-        }
-        LaptopVariant saved = variantRepository.save(variant);
-        // Tự động cập nhật basePrice của laptop
-        updateLaptopBasePrice(variant.getLaptop().getId());
-        // Fetch lại để có đủ optionType relationship
-        return variantRepository.findByIdWithOptions(saved.getId())
-                .orElse(saved);
-    }
-
-    @Transactional
     public LaptopVariant updateVariantStock(Long variantId, int stock) {
         LaptopVariant variant = findVariantById(variantId);
         variant.setStock(stock);
         return variantRepository.save(variant);
     }
 
-    @Transactional
-    public LaptopVariant updateVariant(Long variantId, LaptopVariant updated) {
-        LaptopVariant variant = findVariantById(variantId);
-        variant.setSku(updated.getSku());
-        variant.setPrice(updated.getPrice());
-        variant.setSalePrice(updated.getSalePrice());
-        variant.setStock(updated.getStock());
-        variant.setIsActive(updated.getIsActive());
-        // Cập nhật optionValues
-        if (updated.getOptionValues() != null) {
-            variant.setOptionValues(updated.getOptionValues());
-        }
-        LaptopVariant saved = variantRepository.save(variant);
-        // Tự động cập nhật basePrice của laptop
-        updateLaptopBasePrice(variant.getLaptop().getId());
-        // Fetch lại để có đủ optionType relationship
-        return variantRepository.findByIdWithOptions(saved.getId()).orElse(saved);
-    }
-
-    @Transactional
-    public void deleteVariant(Long variantId) {
-        LaptopVariant variant = findVariantById(variantId);
-        Long laptopId = variant.getLaptop().getId();
-        variantRepository.delete(variant);
-        // Tự động cập nhật basePrice sau khi xóa
-        updateLaptopBasePrice(laptopId);
-    }
 
     @Transactional
     public void decreaseStock(Long variantId, int quantity) {
@@ -163,15 +87,6 @@ public class ProductService {
         return categoryRepository.findByIsActiveTrueOrderBySortOrderAsc();
     }
 
-    public Brand findBrandById(Integer id) {
-        return brandRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Brand không tồn tại: " + id));
-    }
-
-    public Category findCategoryById(Integer id) {
-        return categoryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Category không tồn tại: " + id));
-    }
 
     // ==================== OPTIONS ====================
 

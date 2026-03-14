@@ -82,24 +82,6 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Đã xóa địa chỉ"));
     }
 
-    // ==================== ADMIN ONLY ====================
-
-    // GET /users  (Admin xem danh sách user)
-    @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers() {
-        List<UserResponse> users = userService.findAll()
-                .stream().map(this::toResponse).collect(Collectors.toList());
-        return ResponseEntity.ok(ApiResponse.success(users));
-    }
-
-    // DELETE /users/{id}  (Admin xóa user)
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable Long id) {
-        userService.softDelete(id);
-        return ResponseEntity.ok(ApiResponse.success("Đã xóa tài khoản"));
-    }
 
     // ==================== MAPPER ====================
 
@@ -172,6 +154,12 @@ public class UserController {
     }
 
     @Getter @Setter
+    static class CreateCustomerRequest {
+        public String phone;
+        public String fullName;
+        public String email;
+    }
+
     static class AddressResponse {
         public Long id;
         public String fullName;

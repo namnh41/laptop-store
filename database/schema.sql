@@ -350,3 +350,22 @@ CREATE INDEX idx_variants_laptop ON laptop_variants(laptop_id);
 CREATE INDEX idx_variants_price  ON laptop_variants(price);
 CREATE INDEX idx_variants_stock  ON laptop_variants(stock);
 
+-- Sửa kiểu dữ liệu của thumbnail
+ALTER TABLE laptops MODIFY COLUMN thumbnail LONGTEXT;
+
+-- Tạo table coupons
+CREATE TABLE IF NOT EXISTS coupons (
+    id               BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code             VARCHAR(50)    NOT NULL UNIQUE,
+    description      VARCHAR(255)   NOT NULL,
+    discount_type    VARCHAR(10)    NOT NULL COMMENT 'PERCENT hoặc FIXED',
+    discount_value   DECIMAL(15,2)  NOT NULL,
+    max_discount     DECIMAL(15,2)  NULL COMMENT 'Giảm tối đa khi dùng %',
+    min_order_amount DECIMAL(15,2)  NULL COMMENT 'Đơn hàng tối thiểu',
+    usage_limit      INT            NULL COMMENT 'NULL = không giới hạn',
+    used_count       INT            NOT NULL DEFAULT 0,
+    start_date       DATETIME       NULL,
+    end_date         DATETIME       NULL,
+    is_active        TINYINT(1)     NOT NULL DEFAULT 1,
+    created_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

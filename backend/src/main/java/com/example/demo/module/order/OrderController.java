@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -98,14 +99,47 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success(orders));
     }
 
+    // GET /orders/admin  (Admin xem tất cả đơn, filter + search + phân trang)
+    @GetMapping("/admin")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Page<OrderResponse>>> getAdminOrders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0")  int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Order.OrderStatus orderStatus = status != null ? Order.OrderStatus.valueOf(status) : null;
+        Page<OrderResponse> orders = orderService.searchOrders(orderStatus, keyword, pageable)
+                .map(this::toResponse);
+        return ResponseEntity.ok(ApiResponse.success(orders));
+    }
+
+    // GET /orders/admin/count-by-status
+    @GetMapping("/admin/count-by-status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> countByStatus() {
+        Map<String, Long> counts = orderService.countByStatus();
+        return ResponseEntity.ok(ApiResponse.success(counts));
+    }
+
+    // GET /orders/admin/{id}  (Admin xem chi tiết đơn theo id)
+    @GetMapping("/admin/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<OrderResponse>> getAdminOrderById(@PathVariable Long id) {
+        Order order = orderService.findById(id);
+        return ResponseEntity.ok(ApiResponse.success(toAdminDetailResponse(order)));
+    }
+
     // PATCH /orders/{id}/status  (Admin/Staff cập nhật trạng thái)
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<OrderResponse>> updateStatus(
             @PathVariable Long id,
-            @RequestParam String status,
+            @RequestBody Map<String, String> body,
             @RequestAttribute User currentUser) {
 
+        String status = body.get("status");
         Order order = orderService.updateStatus(id, Order.OrderStatus.valueOf(status), currentUser);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái thành công", toResponse(order)));
     }
@@ -114,14 +148,50 @@ public class OrderController {
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
             @PathVariable Long id,
-            @RequestParam(required = false) String reason,
+            @RequestBody(required = false) Map<String, String> body,
             @RequestAttribute User currentUser) {
 
+        String reason = body != null ? body.get("reason") : null;
         Order order = orderService.cancelOrder(id, reason, currentUser);
         return ResponseEntity.ok(ApiResponse.success("Hủy đơn hàng thành công", toResponse(order)));
     }
 
+    @PostMapping("/pos")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<OrderResponse>> createPosOrder(
+            @RequestBody PosOrderRequest request,
+            @RequestAttribute User currentUser) {
+        Order order = orderService.createPosOrder(request, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Thành công", toAdminDetailResponse(order)));
+    }
+
     // ==================== MAPPER ====================
+
+    private OrderResponse toAdminDetailResponse(Order order) {
+        OrderResponse dto = toResponse(order);
+        dto.customerName    = order.getRecipientName();
+        dto.customerPhone   = order.getRecipientPhone();
+        dto.customerEmail   = order.getUser() != null ? order.getUser().getEmail() : null;
+        dto.cancelReason    = order.getCancelledReason();
+        dto.couponCode      = order.getCouponCode() != null ? order.getCouponCode() : null;
+        dto.totalAmount     = order.getSubtotal();
+        dto.finalAmount     = order.getTotal();
+        dto.shippingAddress = order.getShippingAddress();
+        if (order.getItems() != null) {
+            dto.items = order.getItems().stream().map(item -> {
+                OrderItemResponse i = new OrderItemResponse();
+                i.id          = item.getId();
+                i.laptopName  = item.getLaptopName();
+                i.variantInfo = item.getVariantInfo();
+                i.price       = item.getUnitPrice();
+                i.quantity    = item.getQuantity();
+                i.thumbnail   = item.getVariant() != null && item.getVariant().getLaptop() != null
+                        ? item.getVariant().getLaptop().getThumbnail() : null;
+                return i;
+            }).collect(Collectors.toList());
+        }
+        return dto;
+    }
 
     private OrderResponse toResponse(Order order) {
         OrderResponse dto = new OrderResponse();
@@ -129,15 +199,22 @@ public class OrderController {
         dto.orderCode       = order.getOrderCode();
         dto.recipientName   = order.getRecipientName();
         dto.recipientPhone  = order.getRecipientPhone();
+        dto.customerName    = order.getRecipientName();
+        dto.customerPhone   = order.getRecipientPhone();
         dto.shippingAddress = order.getShippingAddress();
         dto.subtotal        = order.getSubtotal();
         dto.shippingFee     = order.getShippingFee();
         dto.discountAmount  = order.getDiscountAmount();
+        dto.totalAmount     = order.getSubtotal();
+        dto.finalAmount     = order.getTotal();
         dto.total           = order.getTotal();
         dto.status          = order.getStatus().name();
         dto.paymentMethod   = order.getPaymentMethod().name();
         dto.paymentStatus   = order.getPaymentStatus().name();
         dto.note            = order.getNote();
+        dto.cancelReason    = order.getCancelledReason();
+        dto.couponCode      = order.getCouponCode() != null ? order.getCouponCode() : null;
+        dto.itemCount       = order.getItems() != null ? order.getItems().size() : 0;
         dto.createdAt       = order.getCreatedAt().toString();
 
         if (order.getItems() != null) {
@@ -180,25 +257,36 @@ public class OrderController {
         public String orderCode;
         public String recipientName;
         public String recipientPhone;
+        public String customerName;
+        public String customerPhone;
+        public String customerEmail;
         public String shippingAddress;
         public BigDecimal subtotal;
         public BigDecimal shippingFee;
         public BigDecimal discountAmount;
+        public BigDecimal totalAmount;
+        public BigDecimal finalAmount;
         public BigDecimal total;
         public String status;
         public String paymentMethod;
         public String paymentStatus;
         public String note;
+        public String cancelReason;
+        public String couponCode;
+        public int itemCount;
         public String createdAt;
         public List<OrderItemResponse> items;
     }
 
     @Getter @Setter
     static class OrderItemResponse {
+        public Long id;
         public String laptopName;
         public String variantInfo;
         public BigDecimal unitPrice;
+        public BigDecimal price;
         public int quantity;
         public BigDecimal subtotal;
+        public String thumbnail;
     }
 }

@@ -1,6 +1,8 @@
 package com.example.demo.module.user;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,30 +14,15 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final UserAddressRepository userAddressRepository;
+    private final com.example.demo.module.user.RoleRepository roleRepository;
 
     // ==================== USER ====================
 
-    public List<User> findAll() {
-        return userRepository.findAll();
-    }
+
 
     public User findById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User không tồn tại: " + id));
-    }
-
-    public User findByEmail(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User không tồn tại: " + email));
-    }
-
-    public boolean existsByEmail(String email) {
-        return userRepository.existsByEmail(email);
-    }
-
-    @Transactional
-    public User save(User user) {
-        return userRepository.save(user);
     }
 
     @Transactional
@@ -44,14 +31,6 @@ public class UserService {
         user.setFullName(fullName);
         user.setPhone(phone);
         return userRepository.save(user);
-    }
-
-    @Transactional
-    public void softDelete(Long userId) {
-        User user = findById(userId);
-        user.setDeletedAt(java.time.LocalDateTime.now());
-        user.setIsActive(false);
-        userRepository.save(user);
     }
 
     // ==================== ADDRESS ====================

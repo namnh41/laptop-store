@@ -178,3 +178,9 @@ INSERT INTO variant_option_values (variant_id, option_value_id)
 SELECT v.id, ov.id FROM laptop_variants v, option_values ov
 WHERE v.sku = 'SPECTRE-I7-16-1TB-BLACK'
 AND ov.value IN ('Intel Core i7-13700H', '16GB', '1TB SSD', '14 inch', 'Black');
+
+-- Dữ liệu mẫu
+INSERT INTO coupons (code, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit, start_date, end_date) VALUES
+('WELCOME10',  'Giảm 10% cho đơn hàng đầu tiên',   'PERCENT', 10,      500000,  0,        100, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY)),
+('SALE200K',   'Giảm 200.000đ cho đơn từ 5 triệu',  'FIXED',   200000,  NULL,    5000000,  50,  NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY)),
+('SUMMER30',   'Giảm 30% mùa hè, tối đa 1 triệu',   'PERCENT', 30,      1000000, 2000000,  NULL, NOW(), DATE_ADD(NOW(), INTERVAL 60 DAY));

@@ -2,8 +2,12 @@ package com.example.demo.module.order;
 
 import com.example.demo.module.cart.Cart;
 import com.example.demo.module.cart.CartService;
+import com.example.demo.module.coupon.CouponService;
+import com.example.demo.module.product.Laptop;
+import com.example.demo.module.product.LaptopVariant;
 import com.example.demo.module.product.ProductService;
 import com.example.demo.module.user.User;
+import com.example.demo.module.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -24,6 +30,8 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CartService cartService;
     private final ProductService productService;
+    private final CouponService couponService;
+    private final UserRepository userRepository;
 
     private final AtomicLong orderCounter = new AtomicLong(0);
 
@@ -127,6 +135,18 @@ public class OrderService {
         return orderRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
     }
 
+    public Page<Order> searchOrders(Order.OrderStatus status, String keyword, Pageable pageable) {
+        return orderRepository.searchOrders(status, keyword, pageable);
+    }
+
+    public Map<String, Long> countByStatus() {
+        Map<String, Long> result = new HashMap<>();
+        for (Order.OrderStatus s : Order.OrderStatus.values()) {
+            result.put(s.name(), orderRepository.countByStatus(s));
+        }
+        return result;
+    }
+
     // ==================== CẬP NHẬT TRẠNG THÁI (STAFF/ADMIN) ====================
 
     @Transactional
@@ -143,7 +163,7 @@ public class OrderService {
         Order order = findById(orderId);
 
         if (order.getStatus() != Order.OrderStatus.PENDING &&
-            order.getStatus() != Order.OrderStatus.CONFIRMED) {
+                order.getStatus() != Order.OrderStatus.CONFIRMED) {
             throw new RuntimeException("Không thể huỷ đơn hàng ở trạng thái: " + order.getStatus());
         }
 
@@ -178,8 +198,83 @@ public class OrderService {
         };
         if (!valid) {
             throw new RuntimeException(
-                "Không thể chuyển trạng thái từ " + current + " sang " + next
+                    "Không thể chuyển trạng thái từ " + current + " sang " + next
             );
         }
     }
+    @Transactional
+    public Order createPosOrder(PosOrderRequest request, User staff) {
+
+        List<OrderItem> orderItems = request.getItems().stream().map(reqItem -> {
+            LaptopVariant variant = productService.findVariantById(reqItem.getVariantId());
+            Laptop laptop = variant.getLaptop();
+
+            if (variant.getStock() < reqItem.getQuantity())
+                throw new RuntimeException("Sản phẩm '" + laptop.getName() + "' không đủ hàng");
+
+            String variantInfo = variant.getOptionValues().stream()
+                    .map(ov -> ov.getValue())
+                    .collect(Collectors.joining(" / "));
+
+            BigDecimal price = variant.getSalePrice() != null ? variant.getSalePrice() : variant.getPrice();
+
+            OrderItem item = new OrderItem();
+            item.setVariant(variant);
+            item.setLaptopName(laptop.getName());
+            item.setVariantInfo(variantInfo);
+            item.setUnitPrice(price);
+            item.setQuantity(reqItem.getQuantity());
+            item.setSubtotal(price.multiply(BigDecimal.valueOf(reqItem.getQuantity())));
+            return item;
+        }).collect(Collectors.toList());
+
+        BigDecimal subtotal = orderItems.stream()
+                .map(OrderItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Áp mã giảm giá nếu có
+        BigDecimal discount = BigDecimal.ZERO;
+        String couponCode = null;
+        if (request.getCouponCode() != null && !request.getCouponCode().isBlank()) {
+            discount   = couponService.applyCoupon(request.getCouponCode(), subtotal);
+            couponCode = request.getCouponCode().toUpperCase();
+            couponService.incrementUsage(couponCode);
+        }
+
+        // Tìm user nếu có customerId
+        User customer = null;
+        if (request.getCustomerId() != null) {
+            customer = userRepository.findById(request.getCustomerId()).orElse(null);
+        }
+
+        Order order = new Order();
+        order.setUser(customer);
+        order.setOrderCode(generateOrderCode());
+        order.setRecipientName(request.getCustomerName() != null ? request.getCustomerName() : "Khách vãng lai");
+        order.setRecipientPhone(request.getCustomerPhone() != null ? request.getCustomerPhone() : "");
+        order.setShippingAddress("Mua tại quầy");
+        order.setSubtotal(subtotal);
+        order.setShippingFee(BigDecimal.ZERO);
+        order.setDiscountAmount(discount);
+        order.setTotal(subtotal.subtract(discount).max(BigDecimal.ZERO));
+        order.setPaymentMethod(Order.PaymentMethod.valueOf(request.getPaymentMethod()));
+        order.setStatus(Order.OrderStatus.DELIVERED); // POS = giao hàng ngay
+        order.setPaymentStatus(Order.PaymentStatus.PAID);
+        order.setCouponCode(couponCode);
+        order.setStaff(staff);
+        order.setNote("Bán tại quầy");
+
+        orderItems.forEach(item -> item.setOrder(order));
+        order.setItems(orderItems);
+
+        Order savedOrder = orderRepository.save(order);
+
+        // Trừ tồn kho
+        request.getItems().forEach(reqItem ->
+                productService.decreaseStock(reqItem.getVariantId(), reqItem.getQuantity())
+        );
+
+        return savedOrder;
+    }
+
 }

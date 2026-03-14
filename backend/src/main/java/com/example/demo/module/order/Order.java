@@ -68,6 +68,9 @@ public class Order {
     @Column(name = "cancelled_reason", columnDefinition = "TEXT")
     private String cancelledReason;
 
+    @Column(length = 50)
+    private String couponCode;
+
     // Nhân viên xử lý đơn
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "staff_id")

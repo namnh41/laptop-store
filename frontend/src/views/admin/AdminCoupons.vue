@@ -1,9 +1,6 @@
-<!-- src/views/admin/AdminCoupons.vue -->
+<!-- src/views/admin/AdminDashboard.vue -->
 <template>
-    <div class="text-center py-5 text-muted">
-        <div class="fs-1 mb-3">🔧</div>
-        <h5>AdminCoupons</h5>
-        <p>Đang được phát triển...</p>
+    <div>
+        <h1>Tính năng đang phát triển</h1>
     </div>
 </template>
-<script setup></script>
