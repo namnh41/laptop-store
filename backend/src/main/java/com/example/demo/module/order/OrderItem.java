@@ -40,4 +40,7 @@ public class OrderItem {
 
     @Column(nullable = false)
     private BigDecimal subtotal;
+
+    @Column(length = 100)
+    private String serialNumber;   // Lưu lại để tra cứu bảo hành
 }

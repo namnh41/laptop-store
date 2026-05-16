@@ -47,6 +47,18 @@ public class Coupon {
     @Column(nullable = false)
     private Boolean isActive = true;
 
+    @Column(nullable = false, length = 20)
+    private String couponType = "GENERAL"; // GENERAL, WELCOME, BIRTHDAY, BRAND, CATEGORY
+
+    @Column(name = "brand_id")
+    private Integer brandId;   // Giới hạn theo thương hiệu
+
+    @Column(name = "category_id")
+    private Integer categoryId; // Giới hạn theo danh mục
+
+    @Column(nullable = false)
+    private Boolean autoIssue = false; // Tự động phát cho user
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 }

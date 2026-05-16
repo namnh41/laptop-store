@@ -40,6 +40,7 @@ public class Laptop {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(columnDefinition = "LONGTEXT")
     private String thumbnail;
 
     // Thông số chung (không đổi theo variant)

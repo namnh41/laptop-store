@@ -369,3 +369,147 @@ CREATE TABLE IF NOT EXISTS coupons (
     is_active        TINYINT(1)     NOT NULL DEFAULT 1,
     created_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Tạo table serialnumber
+CREATE TABLE IF NOT EXISTS serial_numbers (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    variant_id      BIGINT         NOT NULL,
+    serial_number   VARCHAR(100)   NOT NULL UNIQUE COMMENT 'Service tag / Serial number',
+    import_price    DECIMAL(15,2)  NOT NULL COMMENT 'Giá nhập để tính doanh thu',
+    status          VARCHAR(20)    NOT NULL DEFAULT 'AVAILABLE' COMMENT 'AVAILABLE / SOLD / DEFECTIVE / RETURNED',
+    order_item_id   BIGINT         NULL COMMENT 'Đơn hàng đã bán (nếu có)',
+    note            VARCHAR(255)   NULL,
+    imported_at     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sold_at         DATETIME       NULL,
+    CONSTRAINT fk_serial_variant    FOREIGN KEY (variant_id)    REFERENCES laptop_variants(id) ON DELETE CASCADE,
+    CONSTRAINT fk_serial_orderitem  FOREIGN KEY (order_item_id) REFERENCES order_items(id)     ON DELETE SET NULL
+);
+
+-- Index tìm kiếm nhanh
+CREATE INDEX idx_serial_variant  ON serial_numbers(variant_id);
+CREATE INDEX idx_serial_status   ON serial_numbers(status);
+CREATE INDEX idx_serial_number   ON serial_numbers(serial_number);
+
+-- 1. Thêm expires_at vào orders
+ALTER TABLE orders ADD COLUMN expires_at DATETIME NULL;
+
+-- 2. Thêm hold_id vào serial_numbers (lock serial khi draft)
+ALTER TABLE serial_numbers ADD COLUMN hold_id BIGINT NULL;
+
+-- 3. Thêm CASH và DRAFT vào enum
+ALTER TABLE orders MODIFY COLUMN payment_method ENUM('COD','CASH','BANK_TRANSFER','VNPAY','MOMO');
+ALTER TABLE orders MODIFY COLUMN status ENUM('DRAFT','PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED','RETURNED','EXPIRED');
+
+-- 4. Index để job scan nhanh
+CREATE INDEX idx_orders_status_expires ON orders(status, expires_at);
+CREATE INDEX idx_serial_hold ON serial_numbers(hold_id);
+
+-- 1. Thêm expires_at vào orders
+ALTER TABLE orders ADD COLUMN expires_at DATETIME NULL;
+
+-- 2. Thêm hold_id vào serial_numbers (lock serial khi draft)
+ALTER TABLE serial_numbers ADD COLUMN hold_id BIGINT NULL;
+
+-- 3. Thêm CASH và DRAFT vào enum (nếu dùng VARCHAR thì không cần)
+-- Kiểm tra kiểu cột trước:
+-- SHOW COLUMNS FROM orders LIKE 'payment_method';
+-- SHOW COLUMNS FROM orders LIKE 'status';
+
+-- Nếu là VARCHAR thì không cần ALTER, chỉ cần thêm xử lý ở Java
+-- Nếu là ENUM thì chạy:
+-- ALTER TABLE orders MODIFY COLUMN payment_method ENUM('COD','CASH','BANK_TRANSFER','VNPAY','MOMO');
+-- ALTER TABLE orders MODIFY COLUMN status ENUM('DRAFT','PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED','RETURNED','EXPIRED');
+
+-- 4. Index để job scan nhanh
+CREATE INDEX idx_orders_status_expires ON orders(status, expires_at);
+CREATE INDEX idx_serial_hold ON serial_numbers(hold_id);
+
+-- Fix email column: cho phép NULL (unique vẫn giữ nhưng nhiều NULL được phép)
+ALTER TABLE users MODIFY COLUMN email VARCHAR(255) NULL;
+-- 1. Thêm expires_at vào orders
+ALTER TABLE orders ADD COLUMN expires_at DATETIME NULL;
+
+-- 2. Thêm hold_id vào serial_numbers (lock serial khi draft)
+ALTER TABLE serial_numbers ADD COLUMN hold_id BIGINT NULL;
+
+-- 3. Thêm CASH và DRAFT vào enum (nếu dùng VARCHAR thì không cần)
+-- Kiểm tra kiểu cột trước:
+-- SHOW COLUMNS FROM orders LIKE 'payment_method';
+-- SHOW COLUMNS FROM orders LIKE 'status';
+
+-- Nếu là VARCHAR thì không cần ALTER, chỉ cần thêm xử lý ở Java
+-- Nếu là ENUM thì chạy:
+-- ALTER TABLE orders MODIFY COLUMN payment_method ENUM('COD','CASH','BANK_TRANSFER','VNPAY','MOMO');
+-- ALTER TABLE orders MODIFY COLUMN status ENUM('DRAFT','PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED','RETURNED','EXPIRED');
+
+-- 4. Index để job scan nhanh
+CREATE INDEX idx_orders_status_expires ON orders(status, expires_at);
+CREATE INDEX idx_serial_hold ON serial_numbers(hold_id);
+
+-- Fix email column: cho phép NULL (nunique vẫn giữ nhưng nhiều NULL được phép)
+ALTER TABLE users MODIFY COLUMN email VARCHAR(255) NULL;
+
+-- Thêm cột channel vào orders
+ALTER TABLE orders ADD COLUMN channel VARCHAR(10) NOT NULL DEFAULT 'ONLINE';
+
+-- Cập nhật đơn POS cũ (có note 'Bán tại quầy')
+UPDATE orders SET channel = 'POS' WHERE id > 0 AND note LIKE '%tại quầy%';
+UPDATE orders SET channel = 'ONLINE' WHERE id > 0 AND channel IS NULL AND (note IS NULL OR note NOT LIKE '%tại quầy%');
+
+-- 1. Thêm expires_at vào orders
+ALTER TABLE orders ADD COLUMN expires_at DATETIME NULL;
+
+-- 2. Thêm hold_id vào serial_numbers (lock serial khi draft)
+ALTER TABLE serial_numbers ADD COLUMN hold_id BIGINT NULL;
+
+-- 3. Thêm CASH và DRAFT vào enum (nếu dùng VARCHAR thì không cần)
+-- Kiểm tra kiểu cột trước:
+-- SHOW COLUMNS FROM orders LIKE 'payment_method';
+-- SHOW COLUMNS FROM orders LIKE 'status';
+
+-- Nếu là VARCHAR thì không cần ALTER, chỉ cần thêm xử lý ở Java
+-- Nếu là ENUM thì chạy:
+-- ALTER TABLE orders MODIFY COLUMN payment_method ENUM('COD','CASH','BANK_TRANSFER','VNPAY','MOMO');
+-- ALTER TABLE orders MODIFY COLUMN status ENUM('DRAFT','PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED','RETURNED','EXPIRED');
+
+-- 4. Index để job scan nhanh
+CREATE INDEX idx_orders_status_expires ON orders(status, expires_at);
+CREATE INDEX idx_serial_hold ON serial_numbers(hold_id);
+
+-- Fix email column: cho phép NULL (unique vẫn giữ nhưng nhiều NULL được phép)
+ALTER TABLE users MODIFY COLUMN email VARCHAR(255) NULL;
+
+-- Thêm cột channel vào orders
+ALTER TABLE orders ADD COLUMN channel VARCHAR(10) NOT NULL DEFAULT 'ONLINE';
+
+-- Cập nhật đơn POS cũ (có note 'Bán tại quầy')
+UPDATE orders SET channel = 'POS' WHERE id > 0 AND note LIKE '%tại quầy%';
+
+-- Set channel = 'ONLINE' cho các đơn cũ chưa có channel
+UPDATE orders SET channel = 'ONLINE' WHERE id > 0 AND channel IS NULL AND (note IS NULL OR note NOT LIKE '%tại quầy%');
+
+-- Thêm cart_hold_expires_at vào serial_numbers
+ALTER TABLE serial_numbers ADD COLUMN cart_hold_expires_at DATETIME NULL;
+
+-- Mở rộng bảng coupons
+ALTER TABLE coupons 
+    ADD COLUMN coupon_type    VARCHAR(20)  NOT NULL DEFAULT 'GENERAL'
+        COMMENT 'GENERAL / WELCOME / BIRTHDAY / BRAND / CATEGORY',
+    ADD COLUMN brand_id       INT          NULL COMMENT 'Chỉ áp dụng cho thương hiệu này',
+    ADD COLUMN category_id    INT          NULL COMMENT 'Chỉ áp dụng cho danh mục này',
+    ADD COLUMN auto_issue     TINYINT(1)   NOT NULL DEFAULT 0
+        COMMENT 'Tự động phát (mã chào mừng, sinh nhật)',
+    ADD INDEX idx_coupon_type (coupon_type);
+
+-- Bảng lưu mã đã phát cho từng user (WELCOME, BIRTHDAY)
+CREATE TABLE IF NOT EXISTS user_coupons (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     BIGINT       NOT NULL,
+    coupon_id   BIGINT       NOT NULL,
+    issued_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    used_at     DATETIME     NULL,
+    is_used     TINYINT(1)   NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_user_coupon (user_id, coupon_id),
+    FOREIGN KEY (user_id)   REFERENCES users(id),
+    FOREIGN KEY (coupon_id) REFERENCES coupons(id)
+);

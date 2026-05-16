@@ -3,9 +3,9 @@ package com.example.demo.module.order;
 import com.example.demo.module.cart.Cart;
 import com.example.demo.module.cart.CartService;
 import com.example.demo.module.coupon.CouponService;
-import com.example.demo.module.product.Laptop;
-import com.example.demo.module.product.LaptopVariant;
 import com.example.demo.module.product.ProductService;
+import com.example.demo.module.serial.SerialNumber;
+import com.example.demo.module.serial.SerialNumberService;
 import com.example.demo.module.user.User;
 import com.example.demo.module.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,9 +18,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.Optional;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import jakarta.annotation.PostConstruct;
 import java.util.stream.Collectors;
 
 @Service
@@ -31,9 +33,29 @@ public class OrderService {
     private final CartService cartService;
     private final ProductService productService;
     private final CouponService couponService;
+    private final SerialNumberService serialNumberService;
     private final UserRepository userRepository;
 
     private final AtomicLong orderCounter = new AtomicLong(0);
+
+    @PostConstruct
+    public void initOrderCounter() {
+        // Đọc số thứ tự lớn nhất trong ngày từ DB để tránh trùng sau restart
+        String today = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String prefix = "ORD-" + today + "-%";
+        try {
+            String maxCode = orderRepository.findMaxOrderCodeByPrefix(prefix);
+            if (maxCode != null) {
+                // Parse số cuối: "ORD-20260401-0005" → 5
+                String[] parts = maxCode.split("-");
+                long seq = Long.parseLong(parts[parts.length - 1]);
+                orderCounter.set(seq);
+            }
+        } catch (Exception e) {
+            // Giữ nguyên 0 nếu lỗi
+        }
+    }
 
     // ==================== TẠO ĐƠN HÀNG ====================
 
@@ -135,8 +157,8 @@ public class OrderService {
         return orderRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
     }
 
-    public Page<Order> searchOrders(Order.OrderStatus status, String keyword, Pageable pageable) {
-        return orderRepository.searchOrders(status, keyword, pageable);
+    public Page<Order> searchOrders(Order.OrderStatus status, String channel, String keyword, Pageable pageable) {
+        return orderRepository.searchOrders(status, channel, keyword, pageable);
     }
 
     public Map<String, Long> countByStatus() {
@@ -189,28 +211,25 @@ public class OrderService {
         return String.format("ORD-%s-%04d", date, seq);
     }
 
-    private void validateStatusTransition(Order.OrderStatus current, Order.OrderStatus next) {
-        boolean valid = switch (current) {
-            case PENDING   -> next == Order.OrderStatus.CONFIRMED  || next == Order.OrderStatus.CANCELLED;
-            case CONFIRMED -> next == Order.OrderStatus.SHIPPING   || next == Order.OrderStatus.CANCELLED;
-            case SHIPPING  -> next == Order.OrderStatus.DELIVERED  || next == Order.OrderStatus.RETURNED;
-            default        -> false;
-        };
-        if (!valid) {
-            throw new RuntimeException(
-                    "Không thể chuyển trạng thái từ " + current + " sang " + next
-            );
-        }
-    }
+
+
+    // ==================== POS HOLD (HÓA ĐƠN CHỜ) ====================
+
     @Transactional
-    public Order createPosOrder(PosOrderRequest request, User staff) {
+    public Order createDraft(PosOrderRequest request, User staff, int holdMinutes) {
+        // Validate SĐT bắt buộc
+        if (request.getCustomerPhone() == null || request.getCustomerPhone().isBlank()) {
+            throw new RuntimeException("Vui lòng nhập số điện thoại khách hàng");
+        }
 
         List<OrderItem> orderItems = request.getItems().stream().map(reqItem -> {
-            LaptopVariant variant = productService.findVariantById(reqItem.getVariantId());
-            Laptop laptop = variant.getLaptop();
+            var variant = productService.findVariantById(reqItem.getVariantId());
+            var laptop  = variant.getLaptop();
 
-            if (variant.getStock() < reqItem.getQuantity())
-                throw new RuntimeException("Sản phẩm '" + laptop.getName() + "' không đủ hàng");
+            SerialNumber serial = serialNumberService.findById(reqItem.getSerialId());
+            if (serial.getStatus() != SerialNumber.Status.AVAILABLE || serial.getHoldId() != null) {
+                throw new RuntimeException("Serial " + serial.getSerialNumber() + " không còn khả dụng");
+            }
 
             String variantInfo = variant.getOptionValues().stream()
                     .map(ov -> ov.getValue())
@@ -223,8 +242,9 @@ public class OrderService {
             item.setLaptopName(laptop.getName());
             item.setVariantInfo(variantInfo);
             item.setUnitPrice(price);
-            item.setQuantity(reqItem.getQuantity());
-            item.setSubtotal(price.multiply(BigDecimal.valueOf(reqItem.getQuantity())));
+            item.setQuantity(1);
+            item.setSubtotal(price);
+            item.setSerialNumber(serial.getSerialNumber());
             return item;
         }).collect(Collectors.toList());
 
@@ -232,19 +252,189 @@ public class OrderService {
                 .map(OrderItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Áp mã giảm giá nếu có
         BigDecimal discount = BigDecimal.ZERO;
-        String couponCode = null;
-        if (request.getCouponCode() != null && !request.getCouponCode().isBlank()) {
-            discount   = couponService.applyCoupon(request.getCouponCode(), subtotal);
-            couponCode = request.getCouponCode().toUpperCase();
-            couponService.incrementUsage(couponCode);
-        }
-
-        // Tìm user nếu có customerId
+        String couponCode   = null;
         User customer = null;
         if (request.getCustomerId() != null) {
             customer = userRepository.findById(request.getCustomerId()).orElse(null);
+        }
+        if (request.getCouponCode() != null && !request.getCouponCode().isBlank()) {
+            Long userId = customer != null ? customer.getId() : null;
+            discount   = couponService.applyCoupon(request.getCouponCode(), subtotal,
+                    userId, extractBrandIds(orderItems), extractCategoryIds(orderItems));
+            couponCode = request.getCouponCode().toUpperCase();
+        }
+
+        Order order = new Order();
+        order.setUser(customer);
+        order.setOrderCode(generateOrderCode());
+        order.setRecipientName(request.getCustomerName() != null ? request.getCustomerName() : "Khách vãng lai");
+        order.setRecipientPhone(request.getCustomerPhone());
+        order.setShippingAddress("Mua tại quầy");
+        order.setSubtotal(subtotal);
+        order.setShippingFee(BigDecimal.ZERO);
+        order.setDiscountAmount(discount);
+        order.setTotal(subtotal.subtract(discount).max(BigDecimal.ZERO));
+        order.setPaymentMethod(Order.PaymentMethod.valueOf(
+                request.getPaymentMethod() != null ? request.getPaymentMethod() : "CASH"));
+        order.setStatus(Order.OrderStatus.DRAFT);
+        order.setPaymentStatus(Order.PaymentStatus.UNPAID);
+        order.setCouponCode(couponCode);
+        order.setStaff(staff);
+        order.setNote("Hóa đơn chờ - Bán tại quầy");
+        order.setChannel("POS");
+        order.setExpiresAt(LocalDateTime.now().plusMinutes(holdMinutes));
+
+        orderItems.forEach(item -> item.setOrder(order));
+        order.setItems(orderItems);
+
+        Order savedOrder = orderRepository.save(order);
+
+        // Lock serial
+        request.getItems().forEach(reqItem ->
+                serialNumberService.holdSerial(reqItem.getSerialId(), savedOrder.getId())
+        );
+
+        return savedOrder;
+    }
+
+    // Hoàn tất thanh toán hóa đơn chờ
+    @Transactional
+    public Order checkoutDraft(Long orderId, String paymentMethod, User staff) {
+        Order order = findById(orderId);
+
+        if (order.getStatus() != Order.OrderStatus.DRAFT) {
+            throw new RuntimeException("Hóa đơn không ở trạng thái chờ");
+        }
+        if (order.getExpiresAt() != null && LocalDateTime.now().isAfter(order.getExpiresAt())) {
+            // Hết hạn → tự release
+            expireDraft(order);
+            throw new RuntimeException("Hóa đơn đã hết thời gian giữ chỗ");
+        }
+
+        if (paymentMethod != null) {
+            order.setPaymentMethod(Order.PaymentMethod.valueOf(paymentMethod));
+        }
+        order.setStatus(Order.OrderStatus.DELIVERED);
+        order.setPaymentStatus(Order.PaymentStatus.PAID);
+        order.setExpiresAt(null);
+        order.setStaff(staff);
+        order.setNote("Bán tại quầy");
+
+        Order savedOrder = orderRepository.save(order);
+
+        // Đánh dấu serial đã bán + release hold
+        savedOrder.getItems().forEach(item ->
+                serialNumberService.markSoldBySerialNumber(item.getSerialNumber())
+        );
+
+        // Reload để lấy items đầy đủ
+        return orderRepository.findById(savedOrder.getId())
+                .orElse(savedOrder);
+    }
+
+    // Huỷ hóa đơn chờ
+    @Transactional
+    public void cancelDraft(Long orderId) {
+        Order order = findById(orderId);
+        if (order.getStatus() != Order.OrderStatus.DRAFT) {
+            throw new RuntimeException("Chỉ có thể hủy hóa đơn ở trạng thái chờ");
+        }
+        expireDraft(order);
+        order.setStatus(Order.OrderStatus.CANCELLED);
+        orderRepository.save(order);
+    }
+
+    // Lấy danh sách hóa đơn chờ đang active
+    public List<Order> getActiveDrafts() {
+        return orderRepository.findActiveDrafts(Order.OrderStatus.DRAFT, LocalDateTime.now());
+    }
+
+    // Job release expired drafts (gọi từ scheduler)
+    @Transactional
+    public void releaseExpiredDrafts() {
+        List<Order> expired = orderRepository.findExpiredDrafts(Order.OrderStatus.DRAFT, LocalDateTime.now());
+        expired.forEach(order -> {
+            expireDraft(order);
+            order.setStatus(Order.OrderStatus.EXPIRED);
+            orderRepository.save(order);
+        });
+    }
+
+
+    private List<Long> extractBrandIds(List<OrderItem> items) {
+        return items.stream()
+                .filter(i -> i.getVariant() != null && i.getVariant().getLaptop() != null
+                        && i.getVariant().getLaptop().getBrand() != null)
+                .map(i -> i.getVariant().getLaptop().getBrand().getId().longValue())
+                .distinct().toList();
+    }
+
+    private List<Long> extractCategoryIds(List<OrderItem> items) {
+        return items.stream()
+                .filter(i -> i.getVariant() != null && i.getVariant().getLaptop() != null
+                        && i.getVariant().getLaptop().getCategory() != null)
+                .map(i -> i.getVariant().getLaptop().getCategory().getId().longValue())
+                .distinct().toList();
+    }
+
+    private void expireDraft(Order order) {
+        // Release tất cả serial của order này
+        order.getItems().forEach(item ->
+                serialNumberService.releaseHoldBySerialNumber(item.getSerialNumber())
+        );
+    }
+
+
+    // ==================== POS ORDER ====================
+
+    @Transactional
+    public Order createPosOrder(PosOrderRequest request, User staff) {
+
+        List<OrderItem> orderItems = request.getItems().stream().map(reqItem -> {
+            var variant = productService.findVariantById(reqItem.getVariantId());
+            var laptop  = variant.getLaptop();
+
+            // Kiểm tra serial được chỉ định
+            SerialNumber serial = serialNumberService.findById(reqItem.getSerialId());
+            if (serial.getStatus() != SerialNumber.Status.AVAILABLE) {
+                throw new RuntimeException("Serial " + serial.getSerialNumber() + " không còn khả dụng");
+            }
+
+            String variantInfo = variant.getOptionValues().stream()
+                    .map(ov -> ov.getValue())
+                    .collect(Collectors.joining(" / "));
+
+            BigDecimal price = variant.getSalePrice() != null ? variant.getSalePrice() : variant.getPrice();
+
+            OrderItem item = new OrderItem();
+            item.setVariant(variant);
+            item.setLaptopName(laptop.getName());
+            item.setVariantInfo(variantInfo);
+            item.setUnitPrice(price);
+            item.setQuantity(1);
+            item.setSubtotal(price);
+            item.setSerialNumber(serial.getSerialNumber());
+            return item;
+        }).collect(Collectors.toList());
+
+        BigDecimal subtotal = orderItems.stream()
+                .map(OrderItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Áp mã giảm giá (kèm validate brand/category)
+        BigDecimal discount  = BigDecimal.ZERO;
+        String couponCode    = null;
+        User customer = null;
+        if (request.getCustomerId() != null) {
+            customer = userRepository.findById(request.getCustomerId()).orElse(null);
+        }
+        if (request.getCouponCode() != null && !request.getCouponCode().isBlank()) {
+            Long userId = customer != null ? customer.getId() : null;
+            discount   = couponService.applyCoupon(request.getCouponCode(), subtotal,
+                    userId, extractBrandIds(orderItems), extractCategoryIds(orderItems));
+            couponCode = request.getCouponCode().toUpperCase();
+            couponService.incrementUsage(couponCode);
         }
 
         Order order = new Order();
@@ -258,23 +448,37 @@ public class OrderService {
         order.setDiscountAmount(discount);
         order.setTotal(subtotal.subtract(discount).max(BigDecimal.ZERO));
         order.setPaymentMethod(Order.PaymentMethod.valueOf(request.getPaymentMethod()));
-        order.setStatus(Order.OrderStatus.DELIVERED); // POS = giao hàng ngay
+        order.setStatus(Order.OrderStatus.DELIVERED);
         order.setPaymentStatus(Order.PaymentStatus.PAID);
         order.setCouponCode(couponCode);
         order.setStaff(staff);
         order.setNote("Bán tại quầy");
+        order.setChannel("POS");
 
         orderItems.forEach(item -> item.setOrder(order));
         order.setItems(orderItems);
 
         Order savedOrder = orderRepository.save(order);
 
-        // Trừ tồn kho
+        // Đánh dấu serial đã bán
         request.getItems().forEach(reqItem ->
-                productService.decreaseStock(reqItem.getVariantId(), reqItem.getQuantity())
+                serialNumberService.markSold(reqItem.getSerialId())
         );
 
         return savedOrder;
     }
 
+    private void validateStatusTransition(Order.OrderStatus current, Order.OrderStatus next) {
+        boolean valid = switch (current) {
+            case PENDING   -> next == Order.OrderStatus.CONFIRMED  || next == Order.OrderStatus.CANCELLED;
+            case CONFIRMED -> next == Order.OrderStatus.SHIPPING   || next == Order.OrderStatus.CANCELLED;
+            case SHIPPING  -> next == Order.OrderStatus.DELIVERED  || next == Order.OrderStatus.RETURNED;
+            default        -> false;
+        };
+        if (!valid) {
+            throw new RuntimeException(
+                    "Không thể chuyển trạng thái từ " + current + " sang " + next
+            );
+        }
+    }
 }

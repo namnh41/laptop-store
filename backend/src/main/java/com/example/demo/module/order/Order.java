@@ -68,6 +68,12 @@ public class Order {
     @Column(name = "cancelled_reason", columnDefinition = "TEXT")
     private String cancelledReason;
 
+    @Column(name = "expires_at")
+    private java.time.LocalDateTime expiresAt;
+
+    @Column(length = 10)
+    private String channel = "ONLINE"; // ONLINE hoặc POS
+
     @Column(length = 50)
     private String couponCode;
 
@@ -82,7 +88,7 @@ public class Order {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<OrderItem> items;
 
     @PrePersist
@@ -97,11 +103,11 @@ public class Order {
     }
 
     public enum OrderStatus {
-        PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED, RETURNED
+        DRAFT, PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED, RETURNED, EXPIRED
     }
 
     public enum PaymentMethod {
-        COD, BANK_TRANSFER, VNPAY, MOMO
+        COD, CASH, BANK_TRANSFER, VNPAY, MOMO
     }
 
     public enum PaymentStatus {
