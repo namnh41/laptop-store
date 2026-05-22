@@ -26,5 +26,4 @@ public interface UserRepository extends JpaRepository<User, Long> {
             org.springframework.data.domain.Pageable pageable);
 
     boolean existsByEmail(String email);
-
 }

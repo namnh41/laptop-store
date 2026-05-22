@@ -170,5 +170,4 @@ public class UserController {
         public String address;
         public Boolean isDefault;
     }
-
 }
