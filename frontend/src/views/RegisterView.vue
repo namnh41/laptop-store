@@ -1,96 +1,100 @@
 <!-- src/views/RegisterView.vue -->
 <template>
-    <div class="min-vh-100 d-flex align-items-center bg-light py-4">
-        <div class="container">
+    <div class="min-vh-100 d-flex align-items-center py-4" style="background: var(--bg-gradient); position: relative; overflow: hidden;">
+        <!-- Decorative background shapes -->
+        <div style="position: absolute; top: -10%; left: -5%; width: 400px; height: 400px; background: rgba(79, 70, 229, 0.2); border-radius: 50%; filter: blur(60px);"></div>
+        <div style="position: absolute; bottom: -10%; right: -5%; width: 400px; height: 400px; background: rgba(14, 165, 233, 0.2); border-radius: 50%; filter: blur(60px);"></div>
+
+        <div class="container position-relative z-index-1">
             <div class="row justify-content-center">
-                <div class="col-md-5">
-                    <div class="card border-0 shadow-sm p-4">
+                <div class="col-md-6 col-lg-5">
+                    <div class="card glass-card p-4 p-md-5">
 
                         <!-- Header -->
                         <div class="text-center mb-4">
                             <RouterLink to="/" class="text-decoration-none">
-                                <h4 class="fw-bold text-primary">🖥️ LaptopStore</h4>
+                                <h3 class="fw-bold text-primary mb-0" style="letter-spacing: -0.5px;">LaptopStore</h3>
                             </RouterLink>
-                            <h5 class="fw-bold mt-2">Tạo tài khoản</h5>
+                            <h5 class="fw-bold mt-3 mb-1">Tạo tài khoản</h5>
                             <p class="text-muted small">Đăng ký để theo dõi đơn hàng và nhận ưu đãi!</p>
                         </div>
 
                         <!-- Form -->
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Họ và tên</label>
-                            <input v-model="form.fullName" type="text" class="form-control"
+                            <label class="form-label fw-bold small text-muted text-uppercase" style="letter-spacing: 0.5px;">Họ và tên</label>
+                            <input v-model="form.fullName" type="text" class="form-control form-control-lg"
                                 :class="{ 'is-invalid': errors.fullName }" placeholder="Nguyễn Văn A">
                             <div class="invalid-feedback">{{ errors.fullName }}</div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Email</label>
-                            <input v-model="form.email" type="email" class="form-control"
+                            <label class="form-label fw-bold small text-muted text-uppercase" style="letter-spacing: 0.5px;">Email</label>
+                            <input v-model="form.email" type="email" class="form-control form-control-lg"
                                 :class="{ 'is-invalid': errors.email }" placeholder="example@gmail.com">
                             <div class="invalid-feedback">{{ errors.email }}</div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Mật khẩu</label>
-                            <div class="input-group">
+                            <label class="form-label fw-bold small text-muted text-uppercase" style="letter-spacing: 0.5px;">Mật khẩu</label>
+                            <div class="input-group input-group-lg">
                                 <input v-model="form.password" :type="showPassword ? 'text' : 'password'"
                                     class="form-control" :class="{ 'is-invalid': errors.password }"
                                     placeholder="Ít nhất 6 ký tự">
-                                <button class="btn btn-outline-secondary" type="button"
-                                    @click="showPassword = !showPassword">
+                                <button class="btn btn-outline-secondary bg-white border-start-0" type="button"
+                                    @click="showPassword = !showPassword" style="border-color: #e2e8f0;">
                                     {{ showPassword ? '🙈' : '👁️' }}
                                 </button>
                                 <div class="invalid-feedback">{{ errors.password }}</div>
                             </div>
                             <!-- Password strength -->
-                            <div v-if="form.password" class="mt-1">
-                                <div class="progress" style="height: 4px">
-                                    <div class="progress-bar" :class="passwordStrength.color"
+                            <div v-if="form.password" class="mt-2">
+                                <div class="progress" style="height: 4px; border-radius: 2px;">
+                                    <div class="progress-bar transition-all" :class="passwordStrength.color"
                                         :style="{ width: passwordStrength.width }">
                                     </div>
                                 </div>
-                                <small :class="passwordStrength.textColor">
+                                <small class="fw-medium mt-1 d-block" :class="passwordStrength.textColor">
                                     {{ passwordStrength.label }}
                                 </small>
                             </div>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Xác nhận mật khẩu</label>
+                        <div class="mb-4">
+                            <label class="form-label fw-bold small text-muted text-uppercase" style="letter-spacing: 0.5px;">Xác nhận mật khẩu</label>
                             <input v-model="form.confirmPassword" :type="showPassword ? 'text' : 'password'"
-                                class="form-control" :class="{ 'is-invalid': errors.confirmPassword }"
+                                class="form-control form-control-lg" :class="{ 'is-invalid': errors.confirmPassword }"
                                 placeholder="Nhập lại mật khẩu">
                             <div class="invalid-feedback">{{ errors.confirmPassword }}</div>
                         </div>
 
                         <!-- Lỗi đăng ký -->
-                        <div v-if="registerError" class="alert alert-danger py-2 small">
-                            {{ registerError }}
+                        <div v-if="registerError" class="alert alert-danger py-2 small border-0 shadow-sm rounded-3">
+                            <i class="bi bi-exclamation-circle-fill me-1"></i> {{ registerError }}
                         </div>
 
                         <!-- Nút đăng ký -->
-                        <button class="btn btn-primary w-100 btn-lg mb-3" @click="handleRegister" :disabled="loading">
+                        <button class="btn btn-primary w-100 btn-lg mb-4" @click="handleRegister" :disabled="loading" style="border-radius: 0.75rem;">
                             <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
-                            {{ loading ? 'Đang đăng ký...' : 'Đăng ký' }}
+                            {{ loading ? 'Đang xử lý...' : 'Đăng ký tài khoản' }}
                         </button>
 
                         <!-- Divider -->
-                        <div class="d-flex align-items-center mb-3">
-                            <hr class="flex-grow-1">
-                            <span class="mx-2 text-muted small">hoặc</span>
-                            <hr class="flex-grow-1">
+                        <div class="d-flex align-items-center mb-4">
+                            <hr class="flex-grow-1" style="opacity: 0.15;">
+                            <span class="mx-3 text-muted small fw-medium text-uppercase" style="letter-spacing: 1px;">Hoặc</span>
+                            <hr class="flex-grow-1" style="opacity: 0.15;">
                         </div>
 
                         <!-- Google Register -->
-                        <button class="btn btn-outline-secondary w-100 mb-3" @click="handleGoogleLogin">
-                            <img src="https://www.google.com/favicon.ico" width="18" class="me-2">
-                            Đăng ký với Google
+                        <button class="btn btn-light w-100 mb-4 shadow-sm border-0 d-flex justify-content-center align-items-center gap-2" @click="handleGoogleLogin" style="border-radius: 0.75rem; padding: 0.6rem;">
+                            <img src="https://www.google.com/favicon.ico" width="20">
+                            <span class="fw-medium text-dark">Đăng ký bằng Google</span>
                         </button>
 
                         <!-- Link đăng nhập -->
                         <p class="text-center text-muted small mb-0">
                             Đã có tài khoản?
-                            <RouterLink to="/login" class="text-primary fw-bold text-decoration-none">
+                            <RouterLink to="/login" class="text-primary fw-bold text-decoration-none ms-1">
                                 Đăng nhập
                             </RouterLink>
                         </p>

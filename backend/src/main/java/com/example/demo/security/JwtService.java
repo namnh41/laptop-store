@@ -83,14 +83,14 @@ public class JwtService {
     // ==================== PRIVATE ====================
 
     private Claims getClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(getSignKey())
+        return Jwts.parser()
+                .verifyWith(getSignKey())
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
-    private Key getSignKey() {
+    private javax.crypto.SecretKey getSignKey() {
         return Keys.hmacShaKeyFor(secret.getBytes());
     }
 }

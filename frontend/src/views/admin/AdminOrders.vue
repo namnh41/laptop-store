@@ -1,122 +1,131 @@
 <!-- src/views/admin/AdminOrders.vue -->
 <template>
+<template>
     <div>
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-bold mb-0">Quản lý Đơn hàng</h4>
+            <div class="d-flex gap-2 align-items-center">
+                <span class="text-muted small fw-medium bg-white px-3 py-2 rounded-pill shadow-sm border">Tổng: <span class="text-primary fw-bold">{{ totalElements }}</span> đơn</span>
+            </div>
+        </div>
+
         <!-- Toolbar -->
-        <div class="card border-0 shadow-sm p-3 mb-3">
-            <div class="d-flex gap-2 flex-wrap justify-content-between">
-                <div class="d-flex gap-2 flex-wrap">
-                    <input v-model="keyword" class="form-control form-control-sm" style="width:220px"
-                        placeholder="Mã đơn, tên khách..." @input="fetchOrders">
-                    <select v-model="filterStatus" class="form-select form-select-sm" style="width:160px"
-                        @change="fetchOrders">
-                        <option value="">Tất cả trạng thái</option>
-                        <option v-for="s in statuses" :key="s.value" :value="s.value">{{ s.label }}</option>
-                    </select>
-                    <select v-model="filterChannel" class="form-select form-select-sm" style="width:150px"
-                        @change="fetchOrders">
-                        <option value="">Tất cả kênh</option>
-                        <option value="ONLINE">🌐 Online</option>
-                        <option value="POS">🖥 Tại quầy</option>
-                    </select>
+        <div class="card glass-card border-0 p-3 p-md-4 mb-4">
+            <div class="d-flex gap-3 flex-wrap align-items-center">
+                <div class="input-group" style="width: 250px;">
+                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                    <input v-model="keyword" class="form-control border-start-0 ps-0"
+                        placeholder="Mã đơn, tên khách..." @keyup.enter="fetchOrders">
                 </div>
-                <div class="d-flex gap-2">
-                    <span class="text-muted small align-self-center">Tổng: {{ totalElements }} đơn</span>
-                </div>
+                <select v-model="filterStatus" class="form-select" style="width: 180px;"
+                    @change="fetchOrders">
+                    <option value="">Tất cả trạng thái</option>
+                    <option v-for="s in statuses" :key="s.value" :value="s.value">{{ s.label }}</option>
+                </select>
+                <select v-model="filterChannel" class="form-select" style="width: 150px;"
+                    @change="fetchOrders">
+                    <option value="">Tất cả kênh</option>
+                    <option value="ONLINE">🌐 Online</option>
+                    <option value="POS">🖥 Tại quầy</option>
+                </select>
             </div>
         </div>
 
         <!-- Stat cards -->
-        <div class="row g-3 mb-3">
-            <div v-for="s in statuses" :key="s.value" class="col">
-                <div class="card border-0 shadow-sm text-center p-3 cursor-pointer"
-                    :class="filterStatus === s.value ? 'border-primary border' : ''" style="cursor:pointer"
-                    @click="filterByStatus(s.value)">
-                    <div class="fs-4 mb-1">{{ s.icon }}</div>
-                    <div class="fw-bold">{{ statusCount[s.value] || 0 }}</div>
-                    <div class="small text-muted">{{ s.label }}</div>
+        <div class="row g-3 mb-4">
+            <div v-for="s in statuses" :key="s.value" class="col-6 col-md-4 col-lg">
+                <div class="card border-0 shadow-sm text-center p-3 h-100 transition-all"
+                    :class="filterStatus === s.value ? 'bg-primary text-white transform-scale-105 shadow-lg' : 'bg-white text-dark hover-shadow cursor-pointer'"
+                    @click="filterByStatus(s.value)" style="border-radius: 1rem;">
+                    <div class="fs-3 mb-2" :style="{ opacity: filterStatus === s.value ? 1 : 0.8 }">{{ s.icon }}</div>
+                    <h3 class="fw-bold mb-1">{{ statusCount[s.value] || 0 }}</h3>
+                    <div class="small fw-medium text-uppercase" style="letter-spacing: 0.5px; opacity: 0.8;">{{ s.label }}</div>
                 </div>
             </div>
         </div>
 
         <!-- Table -->
-        <div class="card border-0 shadow-sm">
+        <div class="card glass-card border-0 p-3">
             <div class="card-body p-0">
-                <div v-if="loading" class="text-center py-4">
-                    <div class="spinner-border text-primary"></div>
+                <div v-if="loading" class="text-center py-5">
+                    <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;"></div>
+                    <p class="text-muted mt-3 fw-medium">Đang tải dữ liệu...</p>
                 </div>
-                <div v-else class="table-responsive">
+                <div v-else class="table-responsive" style="border-radius: 0.75rem;">
                     <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
+                        <thead style="background: rgba(248, 250, 252, 0.8);">
                             <tr>
-                                <th>Mã đơn</th>
-                                <th>Khách hàng</th>
-                                <th>Sản phẩm</th>
-                                <th>Tổng tiền</th>
-                                <th>Thanh toán</th>
-                                <th>Trạng thái</th>
-                                <th>Kênh</th>
-                                <th>Ngày đặt</th>
-                                <th>Thao tác</th>
+                                <th class="py-3 px-4 border-0">Mã đơn</th>
+                                <th class="py-3 border-0">Khách hàng</th>
+                                <th class="py-3 border-0 text-center">Sản phẩm</th>
+                                <th class="py-3 border-0 text-end">Tổng tiền</th>
+                                <th class="py-3 border-0 text-center">Thanh toán</th>
+                                <th class="py-3 border-0 text-center">Trạng thái</th>
+                                <th class="py-3 border-0 text-center">Kênh</th>
+                                <th class="py-3 border-0">Ngày đặt</th>
+                                <th class="py-3 px-4 border-0 text-end">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="order in orders" :key="order.id">
-                                <td>
-                                    <span class="fw-bold font-monospace text-primary">
+                            <tr v-for="order in orders" :key="order.id" style="transition: all 0.2s;">
+                                <td class="px-4">
+                                    <span class="fw-bold font-monospace text-primary bg-primary bg-opacity-10 px-2 py-1 rounded">
                                         #{{ order.orderCode }}
                                     </span>
                                 </td>
                                 <td>
-                                    <p class="mb-0 fw-bold small">{{ order.customerName }}</p>
-                                    <p class="mb-0 text-muted small">{{ order.customerPhone }}</p>
+                                    <p class="mb-0 fw-bold text-dark">{{ order.customerName }}</p>
+                                    <p class="mb-0 text-muted small"><i class="bi bi-telephone-fill me-1"></i>{{ order.customerPhone }}</p>
                                 </td>
-                                <td class="small text-muted">{{ order.itemCount }} sản phẩm</td>
-                                <td class="fw-bold text-danger">{{ formatPrice(order.finalAmount) }}</td>
-                                <td>
-                                    <span class="badge" :class="paymentBadge(order.paymentMethod)">
+                                <td class="text-center">
+                                    <span class="badge bg-light text-dark border rounded-pill px-3">{{ order.itemCount }} SP</span>
+                                </td>
+                                <td class="text-end fw-bold text-danger">{{ formatPrice(order.finalAmount) }}</td>
+                                <td class="text-center">
+                                    <span class="badge rounded-pill fw-medium px-3" :class="paymentBadge(order.paymentMethod)">
                                         {{ order.paymentMethod }}
                                     </span>
                                 </td>
-                                <td>
-                                    <span class="badge" :class="statusBadge(order.status)">
+                                <td class="text-center">
+                                    <span class="badge rounded-pill fw-medium px-3" :class="statusBadge(order.status)">
                                         {{ statusLabel(order.status) }}
                                     </span>
                                 </td>
-                                <td>
-                                    <span class="badge"
-                                        :class="order.channel === 'POS' ? 'bg-light text-dark border' : 'bg-light text-dark border'"
-                                        style="font-size:0.7rem">
+                                <td class="text-center">
+                                    <span class="badge bg-white text-dark border shadow-sm rounded-pill px-3">
                                         {{ order.channel === 'POS' ? '🖥 Tại quầy' : '🌐 Online' }}
                                     </span>
                                 </td>
-                                <td class="small text-muted">{{ formatDate(order.createdAt) }}</td>
-                                <td>
-                                    <div class="d-flex gap-1">
-                                        <button class="btn btn-sm btn-outline-primary" @click="viewDetail(order)">Chi
-                                            tiết</button>
-                                    </div>
+                                <td class="small text-muted fw-medium">{{ formatDate(order.createdAt) }}</td>
+                                <td class="px-4 text-end">
+                                    <button class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" @click="viewDetail(order)">
+                                        <i class="bi bi-eye-fill me-1"></i> Chi tiết
+                                    </button>
                                 </td>
                             </tr>
                             <tr v-if="orders.length === 0">
-                                <td colspan="9" class="text-center text-muted py-4">Không có đơn hàng</td>
+                                <td colspan="9" class="text-center text-muted py-5">
+                                    <i class="bi bi-inbox fs-1 d-block mb-2 text-light"></i>
+                                    Không có đơn hàng nào
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
                 <!-- Phân trang -->
-                <div class="p-3 border-top d-flex justify-content-between align-items-center" v-if="totalPages > 1">
-                    <small class="text-muted">Trang {{ currentPage + 1 }}/{{ totalPages }}</small>
+                <div class="p-4 border-top d-flex justify-content-between align-items-center" v-if="totalPages > 1">
+                    <small class="text-muted fw-medium">Trang {{ currentPage + 1 }} / {{ totalPages }}</small>
                     <nav>
-                        <ul class="pagination pagination-sm mb-0">
+                        <ul class="pagination pagination-sm mb-0 shadow-sm rounded-pill overflow-hidden">
                             <li class="page-item" :class="{ disabled: currentPage === 0 }">
-                                <button class="page-link" @click="goToPage(currentPage - 1)">«</button>
+                                <button class="page-link border-0 text-dark" @click="goToPage(currentPage - 1)">«</button>
                             </li>
                             <li v-for="p in totalPages" :key="p" class="page-item" :class="{ active: currentPage === p - 1 }">
-                                <button class="page-link" @click="goToPage(p - 1)">{{ p }}</button>
+                                <button class="page-link border-0" :class="currentPage === p - 1 ? 'bg-primary text-white' : 'text-dark'" @click="goToPage(p - 1)">{{ p }}</button>
                             </li>
                             <li class="page-item" :class="{ disabled: currentPage === totalPages - 1 }">
-                                <button class="page-link" @click="goToPage(currentPage + 1)">»</button>
+                                <button class="page-link border-0 text-dark" @click="goToPage(currentPage + 1)">»</button>
                             </li>
                         </ul>
                     </nav>
