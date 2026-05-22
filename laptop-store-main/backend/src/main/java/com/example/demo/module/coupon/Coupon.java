@@ -49,5 +49,4 @@ public class Coupon {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
-    //híhu
 }

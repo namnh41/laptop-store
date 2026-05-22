@@ -19,5 +19,6 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
            "(:keyword IS NULL OR LOWER(c.code) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
            "OR LOWER(c.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<Coupon> search(String keyword, Pageable pageable);
+
 }
 
