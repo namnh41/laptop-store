@@ -23,4 +23,5 @@ public class Role {
     public enum RoleName {
         ADMIN, STAFF, CUSTOMER, GUEST
     }
+
 }
