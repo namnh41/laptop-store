@@ -1,0 +1,29 @@
+package com.example.demo.module.user;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    Optional<User> findByEmail(String email);
+
+    Optional<User> findByGoogleId(String googleId);
+
+    Optional<User> findByPhone(String phone);
+
+    boolean existsByPhone(String phone);
+
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE " +
+            "(:phone IS NULL OR u.phone LIKE CONCAT('%', :phone, '%')) AND " +
+            "(:keyword IS NULL OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+            "OR u.phone LIKE CONCAT('%', :keyword, '%'))")
+    org.springframework.data.domain.Page<User> searchUsers(
+            @org.springframework.data.repository.query.Param("phone")   String phone,
+            @org.springframework.data.repository.query.Param("keyword") String keyword,
+            org.springframework.data.domain.Pageable pageable);
+
+    boolean existsByEmail(String email);
+}
