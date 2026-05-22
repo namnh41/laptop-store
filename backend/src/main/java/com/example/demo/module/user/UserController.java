@@ -1,11 +1,16 @@
 package com.example.demo.module.user;
 
 import com.example.demo.common.ApiResponse;
+import com.example.demo.module.user.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +24,31 @@ import java.util.stream.Collectors;
 public class UserController {
 
     private final UserService userService;
+
+    // GET /users/search — POS tìm khách theo SĐT hoặc tên
+    @GetMapping("/search")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> search(
+            @RequestParam(required = false) String phone,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "8") int size) {
+        PageRequest pageable = PageRequest.of(page, size);
+        Page<UserResponse> result = userService.search(phone, keyword, pageable)
+                .map(u -> new UserResponse(u.getId(), u.getFullName(), u.getPhone(), u.getEmail()));
+        return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    // POST /users/pos — POS tạo khách mới
+    @PostMapping("/pos")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<UserResponse>> createPosCustomer(
+            @RequestBody CreateCustomerRequest req) {
+        User user = userService.createPosCustomer(req.phone, req.fullName, req.email);
+        return ResponseEntity.ok(ApiResponse.success("Tạo khách thành công",
+                new UserResponse(user.getId(), user.getFullName(), user.getPhone(), user.getEmail())));
+    }
+
 
     // GET /users/me  (xem profile của chính mình)
     @GetMapping("/me")
@@ -82,6 +112,24 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Đã xóa địa chỉ"));
     }
 
+    // ==================== ADMIN ONLY ====================
+
+    // GET /users  (Admin xem danh sách user)
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers() {
+        List<UserResponse> users = userService.findAll()
+                .stream().map(this::toResponse).collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    // DELETE /users/{id}  (Admin xóa user)
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable Long id) {
+        userService.softDelete(id);
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa tài khoản"));
+    }
 
     // ==================== MAPPER ====================
 
@@ -126,10 +174,14 @@ public class UserController {
 
     @Getter @Setter
     static class UserResponse {
-        public Long id;
-        public String email;
+        public Long   id;
         public String fullName;
         public String phone;
+        public String email;
+        public UserResponse() {}
+        public UserResponse(Long id, String fullName, String phone, String email) {
+            this.id = id; this.fullName = fullName; this.phone = phone; this.email = email;
+        }
         public String avatarUrl;
         public String role;
         public String provider;

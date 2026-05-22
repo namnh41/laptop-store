@@ -17,6 +17,8 @@ public class PosOrderRequest {
     @Getter @Setter
     public static class PosItem {
         private Long variantId;
-        private int quantity;
+        private Long serialId;       // serial cụ thể thu ngân chọn
+        private String serialNumber; // lưu vào order_item
+        private int quantity = 1;
     }
 }

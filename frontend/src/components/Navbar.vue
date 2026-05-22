@@ -4,9 +4,8 @@
         <div class="container">
             <!-- Logo -->
             <RouterLink class="navbar-brand fw-bold" to="/">
-                🖥️ Laptop Store
+                <img src="/logo.svg" alt="BRIX" style="height: 40px">
             </RouterLink>
-
             <!-- Toggle mobile -->
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
                 <span class="navbar-toggler-icon"></span>

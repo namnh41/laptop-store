@@ -18,11 +18,27 @@ public class UserService {
 
     // ==================== USER ====================
 
-
+    public List<User> findAll() {
+        return userRepository.findAll();
+    }
 
     public User findById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User không tồn tại: " + id));
+    }
+
+    public User findByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User không tồn tại: " + email));
+    }
+
+    public boolean existsByEmail(String email) {
+        return userRepository.existsByEmail(email);
+    }
+
+    @Transactional
+    public User save(User user) {
+        return userRepository.save(user);
     }
 
     @Transactional
@@ -30,6 +46,37 @@ public class UserService {
         User user = findById(userId);
         user.setFullName(fullName);
         user.setPhone(phone);
+        return userRepository.save(user);
+    }
+
+    @Transactional
+    public void softDelete(Long userId) {
+        User user = findById(userId);
+        user.setDeletedAt(java.time.LocalDateTime.now());
+        user.setIsActive(false);
+        userRepository.save(user);
+    }
+
+    // ==================== POS ====================
+
+    public Page<User> search(String phone, String keyword, Pageable pageable) {
+        return userRepository.searchUsers(phone, keyword, pageable);
+    }
+
+    @Transactional
+    public User createPosCustomer(String phone, String fullName, String email) {
+        if (userRepository.existsByPhone(phone))
+            throw new RuntimeException("SĐT " + phone + " đã tồn tại");
+
+        User user = new User();
+        user.setPhone(phone);
+        user.setFullName(fullName);
+        // Email null nếu không nhập để tránh duplicate constraint
+        user.setEmail(email != null && !email.isBlank() ? email : null);
+        user.setIsActive(true);
+        Role customerRole = roleRepository.findByName(Role.RoleName.CUSTOMER)
+                .orElseThrow(() -> new RuntimeException("Role CUSTOMER không tồn tại"));
+        user.setRole(customerRole);
         return userRepository.save(user);
     }
 

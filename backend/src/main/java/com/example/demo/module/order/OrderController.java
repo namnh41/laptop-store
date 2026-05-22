@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 public class OrderController {
 
     private final OrderService orderService;
+    private final com.example.demo.module.coupon.CouponRepository couponRepository;
     private final CartService cartService;
 
     // POST /orders  (đặt hàng từ giỏ hàng)
@@ -104,13 +105,14 @@ public class OrderController {
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Page<OrderResponse>>> getAdminOrders(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String channel,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "10") int size) {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Order.OrderStatus orderStatus = status != null ? Order.OrderStatus.valueOf(status) : null;
-        Page<OrderResponse> orders = orderService.searchOrders(orderStatus, keyword, pageable)
+        Page<OrderResponse> orders = orderService.searchOrders(orderStatus, channel, keyword, pageable)
                 .map(this::toResponse);
         return ResponseEntity.ok(ApiResponse.success(orders));
     }
@@ -156,15 +158,6 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("Hủy đơn hàng thành công", toResponse(order)));
     }
 
-    @PostMapping("/pos")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
-    public ResponseEntity<ApiResponse<OrderResponse>> createPosOrder(
-            @RequestBody PosOrderRequest request,
-            @RequestAttribute User currentUser) {
-        Order order = orderService.createPosOrder(request, currentUser);
-        return ResponseEntity.ok(ApiResponse.success("Thành công", toAdminDetailResponse(order)));
-    }
-
     // ==================== MAPPER ====================
 
     private OrderResponse toAdminDetailResponse(Order order) {
@@ -174,6 +167,7 @@ public class OrderController {
         dto.customerEmail   = order.getUser() != null ? order.getUser().getEmail() : null;
         dto.cancelReason    = order.getCancelledReason();
         dto.couponCode      = order.getCouponCode() != null ? order.getCouponCode() : null;
+        dto.channel         = order.getChannel();
         dto.totalAmount     = order.getSubtotal();
         dto.finalAmount     = order.getTotal();
         dto.shippingAddress = order.getShippingAddress();
@@ -185,8 +179,14 @@ public class OrderController {
                 i.variantInfo = item.getVariantInfo();
                 i.price       = item.getUnitPrice();
                 i.quantity    = item.getQuantity();
-                i.thumbnail   = item.getVariant() != null && item.getVariant().getLaptop() != null
+                i.thumbnail     = item.getVariant() != null && item.getVariant().getLaptop() != null
                         ? item.getVariant().getLaptop().getThumbnail() : null;
+                i.serialNumber  = item.getSerialNumber();
+                if (item.getVariant() != null && item.getVariant().getLaptop() != null) {
+                    var laptop = item.getVariant().getLaptop();
+                    if (laptop.getBrand()    != null) i.brandId    = laptop.getBrand().getId();
+                    if (laptop.getCategory() != null) i.categoryId = laptop.getCategory().getId();
+                }
                 return i;
             }).collect(Collectors.toList());
         }
@@ -214,17 +214,29 @@ public class OrderController {
         dto.note            = order.getNote();
         dto.cancelReason    = order.getCancelledReason();
         dto.couponCode      = order.getCouponCode() != null ? order.getCouponCode() : null;
+        dto.channel         = order.getChannel();
         dto.itemCount       = order.getItems() != null ? order.getItems().size() : 0;
+        dto.staffName       = order.getStaff() != null ? order.getStaff().getFullName() : null;
+        // Coupon type info cho frontend tính giảm theo từng máy
+        if (order.getCouponCode() != null) {
+            couponRepository.findByCode(order.getCouponCode()).ifPresent(c -> {
+                dto.couponType       = c.getCouponType();
+                dto.couponBrandId    = c.getBrandId();
+                dto.couponCategoryId = c.getCategoryId();
+            });
+        }
         dto.createdAt       = order.getCreatedAt().toString();
 
         if (order.getItems() != null) {
             dto.items = order.getItems().stream().map(item -> {
                 OrderItemResponse itemDto = new OrderItemResponse();
-                itemDto.laptopName  = item.getLaptopName();
-                itemDto.variantInfo = item.getVariantInfo();
-                itemDto.unitPrice   = item.getUnitPrice();
-                itemDto.quantity    = item.getQuantity();
-                itemDto.subtotal    = item.getSubtotal();
+                itemDto.laptopName    = item.getLaptopName();
+                itemDto.variantInfo   = item.getVariantInfo();
+                itemDto.unitPrice     = item.getUnitPrice();
+                itemDto.price         = item.getUnitPrice() != null ? item.getUnitPrice() : item.getSubtotal();
+                itemDto.quantity      = item.getQuantity();
+                itemDto.subtotal      = item.getSubtotal();
+                itemDto.serialNumber  = item.getSerialNumber();
                 return itemDto;
             }).collect(Collectors.toList());
         }
@@ -274,6 +286,11 @@ public class OrderController {
         public String cancelReason;
         public String couponCode;
         public int itemCount;
+        public String channel;
+        public String staffName;
+        public String couponType;
+        public Integer couponBrandId;
+        public Integer couponCategoryId;
         public String createdAt;
         public List<OrderItemResponse> items;
     }
@@ -288,5 +305,19 @@ public class OrderController {
         public int quantity;
         public BigDecimal subtotal;
         public String thumbnail;
+        public String serialNumber;
+        public Integer brandId;
+        public Integer categoryId;
+    }
+
+    // POST /orders/pos  — Tạo đơn hàng tại quầy (không cần cart)
+    @PostMapping("/pos")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<OrderResponse>> createPosOrder(
+            @RequestBody PosOrderRequest request,
+            @RequestAttribute User currentUser) {
+
+        Order order = orderService.createPosOrder(request, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Đơn hàng tạo thành công", toAdminDetailResponse(order)));
     }
 }

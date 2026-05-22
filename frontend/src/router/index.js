@@ -23,9 +23,11 @@ const routes = [
             { path: '', name: 'AdminDashboard', component: () => import('../views/admin/AdminDashboard.vue') },
             { path: 'orders', name: 'AdminOrders', component: () => import('../views/admin/AdminOrders.vue') },
             { path: 'products', name: 'AdminProducts', component: () => import('../views/admin/AdminProducts.vue') },
+            { path: 'products/:id', name: 'AdminProductDetail', component: () => import('../views/admin/AdminProductDetail.vue') },
             { path: 'brands-categories', name: 'AdminBrandsCategories', component: () => import('../views/admin/AdminBrandsCategories.vue') },
             { path: 'users', name: 'AdminUsers', component: () => import('../views/admin/AdminUsers.vue') },
             { path: 'coupons', name: 'AdminCoupons', component: () => import('../views/admin/AdminCoupons.vue') },
+            { path: 'serials', name: 'AdminSerials', component: () => import('../views/admin/AdminSerials.vue') },
         ]
     },
 
