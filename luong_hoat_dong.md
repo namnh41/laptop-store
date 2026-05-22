@@ -1,14 +1,13 @@
-# Luồng Hoạt Động Của Hệ Thống LaptopStore
+# Kịch Bản & Luồng Hoạt Động (Dành Cho Thuyết Trình)
 
-Tài liệu này mô tả chi tiết các luồng hoạt động chính trong hệ thống **LaptopStore** phục vụ cho việc nghiên cứu và bảo vệ đồ án.
+Tài liệu này trình bày chi tiết luồng xử lý của 6 chức năng cốt lõi trong hệ thống **LaptopStore**. Các sơ đồ tuần tự (Sequence Diagram) dưới đây được thiết kế tối ưu để đưa lên Slide thuyết trình bảo vệ đồ án.
 
 ---
 
-## 1. Luồng Xác Thực (Authentication Flow)
+## 1. Luồng Đăng ký (Register)
 
-Hệ thống sử dụng cơ chế xác thực không trạng thái (Stateless Authentication) dựa trên **JWT (JSON Web Token)**.
+Luồng này mô tả cách một khách hàng mới tạo tài khoản trên hệ thống. Mật khẩu được mã hóa một chiều để đảm bảo bảo mật.
 
-### Sơ đồ Đăng nhập
 ```mermaid
 sequenceDiagram
     actor User as Khách hàng
@@ -16,99 +15,176 @@ sequenceDiagram
     participant BE as Backend (Spring Boot)
     participant DB as Database (MySQL)
 
-    User->>FE: Nhập Email & Mật khẩu
-    FE->>BE: POST /api/auth/login {email, password}
-    BE->>DB: Truy vấn User theo email
-    DB-->>BE: Trả về thông tin User (kèm Hash Password)
+    User->>FE: Nhập Tên, Email, Mật khẩu
+    FE->>FE: Validate form (định dạng email, độ dài pass)
+    FE->>BE: POST /api/auth/register {fullName, email, password}
     
-    alt Sai mật khẩu
-        BE-->>FE: 400 Bad Request (Email/Pass sai)
+    BE->>DB: Kiểm tra Email đã tồn tại chưa?
+    alt Email đã tồn tại
+        DB-->>BE: True
+        BE-->>FE: 400 Bad Request (Email đã được sử dụng)
         FE-->>User: Hiển thị thông báo lỗi
-    else Đúng mật khẩu
-        BE->>BE: Generate Access Token & Refresh Token (JWT)
-        BE-->>FE: 200 OK {accessToken, refreshToken, user}
-        FE->>FE: Lưu Token vào LocalStorage / Pinia Store
-        FE-->>User: Chuyển hướng về Trang chủ / Dashboard
+    else Hợp lệ
+        BE->>BE: Mã hóa mật khẩu (BCrypt)
+        BE->>DB: Lưu User mới vào bảng `users`
+        DB-->>BE: Success
+        BE->>BE: Generate JWT Access & Refresh Token
+        BE-->>FE: 200 OK (Kèm Token)
+        FE->>FE: Lưu Token vào Pinia Store
+        FE-->>User: Chuyển hướng sang Trang chủ
     end
 ```
 
-### Cơ chế phân quyền (Authorization)
-- Token sẽ chứa các payload (claims) như `email`, `role`, và `type` (access/refresh).
-- Tại mỗi API cần bảo mật, Spring Security (thông qua `JwtAuthenticationFilter`) sẽ đánh chặn request, kiểm tra Access Token trong header `Authorization: Bearer <token>`.
-- Nếu Token hợp lệ, phân quyền được thiết lập cho context hiện tại. Ngược lại trả về `401 Unauthorized`.
-
 ---
 
-## 2. Luồng Đặt Hàng & Quản Lý Hóa Đơn (Order Flow)
+## 2. Luồng Đăng nhập (Login)
 
-Luồng này mô tả quá trình từ lúc khách hàng thêm sản phẩm vào giỏ hàng đến khi đơn hàng được giao thành công.
+Đăng nhập sử dụng cơ chế bảo mật không trạng thái (Stateless) với JSON Web Token (JWT).
 
-### Sơ đồ Đặt hàng
 ```mermaid
 sequenceDiagram
-    actor User as Khách hàng
-    participant FE as Frontend (VueJS)
-    participant BE as Backend (Spring Boot)
-    participant DB as Database (MySQL)
+    actor User as Người dùng
+    participant FE as Frontend
+    participant BE as Backend
+    participant DB as Database
 
-    User->>FE: Bấm "Thêm vào giỏ"
-    FE->>BE: POST /api/cart/items (Gửi Product Variant ID)
-    BE->>DB: Kiểm tra số lượng tồn kho (Stock)
-    DB-->>BE: Tồn kho hợp lệ
-    BE->>DB: Lưu Item vào Giỏ hàng
-    BE-->>FE: 200 OK (Cập nhật giỏ hàng thành công)
-
-    User->>FE: Tiến hành Thanh toán (Checkout)
-    FE->>BE: POST /api/orders (Gửi Thông tin nhận hàng, Phương thức TT)
+    User->>FE: Nhập Email & Mật khẩu
+    FE->>BE: POST /api/auth/login
     
-    BE->>DB: Trừ tồn kho & Chuyển Item sang Order Item
-    BE->>DB: Tạo Order mới (Status = PENDING)
-    BE->>DB: Xóa Giỏ hàng
-    BE-->>FE: 200 OK (Mã đơn hàng)
-    FE-->>User: Hiển thị Đặt hàng thành công
-```
-
-### Vòng đời của Đơn hàng (Order Lifecycle)
-```mermaid
-stateDiagram-v2
-    [*] --> PENDING: Đặt hàng thành công
-    PENDING --> CONFIRMED: Admin Duyệt đơn
-    PENDING --> CANCELLED: Khách/Admin Hủy
-    CONFIRMED --> SHIPPING: Bắt đầu giao hàng
-    SHIPPING --> DELIVERED: Đã giao tới khách
-    DELIVERED --> COMPLETED: Khách xác nhận
-    DELIVERED --> RETURNED: Khách hoàn trả
+    BE->>DB: Tìm User theo Email
+    DB-->>BE: Trả về thông tin User (kèm Mật khẩu đã mã hóa)
+    
+    BE->>BE: So sánh Mật khẩu nhập vào với DB (BCrypt.matches)
+    
+    alt Sai mật khẩu / Email
+        BE-->>FE: 401 Unauthorized
+        FE-->>User: Báo lỗi đăng nhập
+    else Thành công
+        BE->>BE: Tạo Access Token (15 phút) & Refresh Token (30 ngày)
+        BE->>DB: Lưu Refresh Token vào bảng `refresh_tokens`
+        BE-->>FE: 200 OK {accessToken, refreshToken, user}
+        FE->>FE: Lưu Token vào LocalStorage
+        FE-->>User: Chuyển hướng theo Role (Admin -> Dashboard, User -> Home)
+    end
 ```
 
 ---
 
-## 3. Luồng Quản Trị Hệ Thống (Admin Flow)
+## 3. Luồng Đăng xuất (Logout)
 
-Dành cho Admin hoặc Nhân viên (Staff) quản lý dữ liệu.
+Đăng xuất không chỉ xóa Token ở client mà còn vô hiệu hóa Refresh Token ở server.
 
-### Sơ đồ Quản lý Khách hàng / Đơn hàng
+```mermaid
+sequenceDiagram
+    actor User as Người dùng
+    participant FE as Frontend
+    participant BE as Backend
+    participant DB as Database
+
+    User->>FE: Bấm "Đăng xuất"
+    FE->>BE: POST /api/auth/logout {refreshToken}
+    
+    BE->>DB: Xóa hoặc đánh dấu Refresh Token là vô hiệu hóa
+    DB-->>BE: Xóa thành công
+    BE-->>FE: 200 OK
+    
+    FE->>FE: Xóa Token khỏi LocalStorage & Pinia Store
+    FE-->>User: Chuyển hướng về trang Đăng nhập
+```
+
+---
+
+## 4. Luồng Đổi mật khẩu (Change Password)
+
+Tính năng này yêu cầu người dùng phải đang đăng nhập.
+
+```mermaid
+sequenceDiagram
+    actor User as Người dùng
+    participant FE as Frontend
+    participant BE as Backend
+    participant DB as Database
+
+    User->>FE: Nhập Mật khẩu cũ & Mật khẩu mới
+    FE->>BE: PUT /api/users/me/password (Header: Bearer {Token})
+    
+    BE->>BE: JwtFilter xác thực Token -> Lấy User ID
+    BE->>DB: Tìm User theo ID
+    DB-->>BE: Thông tin User
+    
+    BE->>BE: So sánh Mật khẩu cũ với DB
+    alt Không khớp
+        BE-->>FE: 400 Bad Request
+        FE-->>User: Báo lỗi mật khẩu cũ không đúng
+    else Khớp
+        BE->>BE: Mã hóa Mật khẩu mới (BCrypt)
+        BE->>DB: Cập nhật Mật khẩu vào DB
+        BE-->>FE: 200 OK
+        FE-->>User: Báo đổi mật khẩu thành công
+    end
+```
+
+---
+
+## 5. Luồng Quản lý Khách hàng (Admin)
+
+Chức năng dành cho Quản trị viên (Admin) để xem, phân quyền hoặc xóa tài khoản khách hàng.
+
 ```mermaid
 sequenceDiagram
     actor Admin as Quản trị viên
-    participant FE as Admin Dashboard (VueJS)
-    participant BE as Backend API (Spring Boot)
+    participant FE as Admin Dashboard
+    participant BE as Backend API
     participant DB as Database
 
-    Admin->>FE: Truy cập Trang Quản lý Đơn hàng
-    FE->>BE: GET /api/admin/orders (Kèm Token Admin)
-    BE->>BE: Xác thực & Phân quyền (Role = ADMIN/STAFF)
-    BE->>DB: Fetch danh sách Order
-    DB-->>BE: List Orders
-    BE-->>FE: 200 OK
-    FE-->>Admin: Hiển thị Bảng dữ liệu
-
-    Admin->>FE: Bấm "Xác nhận Đơn" (Cập nhật trạng thái)
-    FE->>BE: PUT /api/admin/orders/{id}/status {status: CONFIRMED}
-    BE->>DB: Update trạng thái = CONFIRMED
-    DB-->>BE: Success
-    BE-->>FE: 200 OK
-    FE-->>Admin: Thông báo thành công & Tải lại bảng
+    Admin->>FE: Truy cập Trang Quản lý Khách hàng
+    FE->>BE: GET /api/users (Header: Bearer {Admin Token})
+    
+    BE->>BE: JwtFilter -> Xác thực Token
+    BE->>BE: Spring Security kiểm tra Quyền -> hasRole('ADMIN')
+    
+    alt Quyền bị từ chối
+        BE-->>FE: 403 Forbidden
+        FE-->>Admin: Hiển thị "Không có quyền"
+    else Hợp lệ
+        BE->>DB: Fetch danh sách Users (Phân trang & Tìm kiếm)
+        DB-->>BE: Dữ liệu
+        BE-->>FE: 200 OK (Danh sách Users)
+        FE-->>Admin: Hiển thị lên bảng dữ liệu (Table)
+    end
 ```
 
-> [!TIP]
-> Các API quản trị được bảo vệ bằng `@PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")`. Nếu user thông thường cố gắng gọi các API này, hệ thống sẽ trả về mã lỗi `403 Forbidden`.
+---
+
+## 6. Luồng Quản lý Hóa đơn (Admin/Staff)
+
+Quản trị viên hoặc Nhân viên duyệt đơn, chuyển trạng thái giao hàng từ hệ thống.
+
+```mermaid
+sequenceDiagram
+    actor Admin as Quản trị viên
+    participant FE as Admin Dashboard
+    participant BE as Backend API
+    participant DB as Database
+
+    Admin->>FE: Xem danh sách Hóa đơn
+    FE->>BE: GET /api/admin/orders
+    BE->>DB: Lấy danh sách Orders
+    DB-->>BE: Data
+    BE-->>FE: 200 OK
+    FE-->>Admin: Hiển thị bảng Hóa đơn
+
+    Admin->>FE: Bấm duyệt đơn (Chuyển "Đang giao")
+    FE->>BE: PATCH /api/orders/{id}/status {status: "SHIPPING"}
+    
+    BE->>DB: Cập nhật status = SHIPPING
+    
+    alt Có lỗi (VD: Đã hủy)
+        BE-->>FE: 400 Bad Request
+        FE-->>Admin: Báo lỗi "Không thể duyệt đơn đã hủy"
+    else Thành công
+        DB-->>BE: Success
+        BE-->>FE: 200 OK
+        FE-->>Admin: Cập nhật UI (Đổi màu trạng thái sang Đang giao)
+    end
+```
