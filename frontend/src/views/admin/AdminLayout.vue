@@ -36,7 +36,7 @@
             <!-- Footer -->
             <div class="p-3 border-top border-secondary d-flex flex-column gap-2">
                 <RouterLink to="/pos" class="btn btn-warning btn-sm fw-bold">
-                    🏪 Bán hàng tại quầy
+                    🏪 Bán hàng
                 </RouterLink>
                 <RouterLink to="/" class="btn btn-outline-light btn-sm">
                     ← Về trang chủ
@@ -93,7 +93,7 @@ const menuItems = [
 const titleMap = {
     '/admin': { title: 'Dashboard', breadcrumb: 'Tổng quan hệ thống' },
     '/admin/orders': { title: 'Quản lý đơn hàng', breadcrumb: 'Xem và cập nhật trạng thái đơn hàng' },
-    '/admin/products': { title: 'Quản lý sản phẩm', breadcrumb: 'Thêm, sửa, xóa laptop và biến thể' },
+    '/admin/products': { title: 'Quản lý sản phẩm' },
     '/admin/brands-categories': { title: 'Thương hiệu & Danh mục', breadcrumb: 'Quản lý thương hiệu và danh mục sản phẩm' },
     '/admin/users': { title: 'Quản lý người dùng', breadcrumb: 'Danh sách tài khoản hệ thống' },
     '/admin/coupons': { title: 'Mã giảm giá', breadcrumb: 'Tạo và quản lý coupon' },
