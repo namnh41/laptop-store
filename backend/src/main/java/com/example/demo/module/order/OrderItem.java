@@ -25,12 +25,11 @@ public class OrderItem {
     @JoinColumn(name = "variant_id", nullable = false)
     private LaptopVariant variant;
 
-    // Snapshot tại thời điểm đặt hàng (giá/tên có thể thay đổi sau)
     @Column(name = "laptop_name", nullable = false)
-    private String laptopName;              // "Dell XPS 15"
+    private String laptopName;
 
     @Column(name = "variant_info", nullable = false)
-    private String variantInfo;             // "i7 / 16GB / 512GB / 15.6 inch / Silver"
+    private String variantInfo;
 
     @Column(name = "unit_price", nullable = false)
     private BigDecimal unitPrice;
@@ -40,4 +39,7 @@ public class OrderItem {
 
     @Column(nullable = false)
     private BigDecimal subtotal;
+
+    @Column(length = 100)
+    private String serialNumber;   // Lưu lại để tra cứu bảo hành
 }

@@ -12,6 +12,12 @@
                         <option value="">Tất cả trạng thái</option>
                         <option v-for="s in statuses" :key="s.value" :value="s.value">{{ s.label }}</option>
                     </select>
+                    <select v-model="filterChannel" class="form-select form-select-sm" style="width:150px"
+                        @change="fetchOrders">
+                        <option value="">Tất cả kênh</option>
+                        <option value="ONLINE">🌐 Online</option>
+                        <option value="POS">🖥 Tại quầy</option>
+                    </select>
                 </div>
                 <div class="d-flex gap-2">
                     <span class="text-muted small align-self-center">Tổng: {{ totalElements }} đơn</span>
@@ -48,6 +54,7 @@
                                 <th>Tổng tiền</th>
                                 <th>Thanh toán</th>
                                 <th>Trạng thái</th>
+                                <th>Kênh</th>
                                 <th>Ngày đặt</th>
                                 <th>Thao tác</th>
                             </tr>
@@ -75,6 +82,13 @@
                                         {{ statusLabel(order.status) }}
                                     </span>
                                 </td>
+                                <td>
+                                    <span class="badge"
+                                        :class="order.channel === 'POS' ? 'bg-light text-dark border' : 'bg-light text-dark border'"
+                                        style="font-size:0.7rem">
+                                        {{ order.channel === 'POS' ? '🖥 Tại quầy' : '🌐 Online' }}
+                                    </span>
+                                </td>
                                 <td class="small text-muted">{{ formatDate(order.createdAt) }}</td>
                                 <td>
                                     <div class="d-flex gap-1">
@@ -84,7 +98,7 @@
                                 </td>
                             </tr>
                             <tr v-if="orders.length === 0">
-                                <td colspan="8" class="text-center text-muted py-4">Không có đơn hàng</td>
+                                <td colspan="9" class="text-center text-muted py-4">Không có đơn hàng</td>
                             </tr>
                         </tbody>
                     </table>
@@ -98,8 +112,7 @@
                             <li class="page-item" :class="{ disabled: currentPage === 0 }">
                                 <button class="page-link" @click="goToPage(currentPage - 1)">«</button>
                             </li>
-                            <li v-for="p in totalPages" :key="p" class="page-item"
-                                :class="{ active: currentPage === p - 1 }">
+                            <li v-for="p in totalPages" :key="p" class="page-item" :class="{ active: currentPage === p - 1 }">
                                 <button class="page-link" @click="goToPage(p - 1)">{{ p }}</button>
                             </li>
                             <li class="page-item" :class="{ disabled: currentPage === totalPages - 1 }">
@@ -134,7 +147,7 @@
                                     <p class="mb-1 small"><strong>Tên:</strong> {{ selectedOrder.customerName }}</p>
                                     <p class="mb-1 small"><strong>SĐT:</strong> {{ selectedOrder.customerPhone }}</p>
                                     <p class="mb-1 small"><strong>Email:</strong> {{ selectedOrder.customerEmail || '—'
-                                    }}</p>
+                                        }}</p>
                                     <p class="mb-0 small"><strong>Địa chỉ:</strong> {{ selectedOrder.shippingAddress }}
                                     </p>
                                 </div>
@@ -143,7 +156,7 @@
                                 <div class="card bg-light border-0 p-3">
                                     <h6 class="fw-bold mb-2">💳 Thanh toán</h6>
                                     <p class="mb-1 small"><strong>Phương thức:</strong> {{ selectedOrder.paymentMethod
-                                    }}</p>
+                                        }}</p>
                                     <p class="mb-1 small"><strong>Tổng hàng:</strong> {{
                                         formatPrice(selectedOrder.totalAmount) }}</p>
                                     <p v-if="selectedOrder.discountAmount > 0" class="mb-1 small text-success">
@@ -328,6 +341,7 @@ const orders = ref([])
 const loading = ref(false)
 const keyword = ref('')
 const filterStatus = ref('')
+const filterChannel = ref('')
 const currentPage = ref(0)
 const totalPages = ref(0)
 const totalElements = ref(0)
@@ -370,6 +384,7 @@ async function fetchOrders() {
         const params = { page: currentPage.value, size: 10 }
         if (keyword.value) params.keyword = keyword.value
         if (filterStatus.value) params.status = filterStatus.value
+        if (filterChannel.value) params.channel = filterChannel.value
         const res = await api.get('/orders/admin', { params })
         const data = res.data.data
         orders.value = data.content || []

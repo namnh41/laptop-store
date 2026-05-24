@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -21,16 +22,30 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     // Admin search: filter theo status + keyword (mã đơn, tên, SĐT)
     @Query("SELECT o FROM Order o WHERE " +
             "(:status IS NULL OR o.status = :status) AND " +
-            "(:keyword IS NULL OR " +
+            "(:channel IS NULL OR o.channel = :channel OR (:channel = 'ONLINE' AND o.channel IS NULL)) AND " +
+            "(:keyword IS NULL OR (" +
             " LOWER(o.orderCode) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
             " LOWER(o.recipientName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-            " o.recipientPhone LIKE CONCAT('%', :keyword, '%'))")
+            " o.recipientPhone LIKE CONCAT('%', :keyword, '%')))")
     Page<Order> searchOrders(
             @Param("status")  Order.OrderStatus status,
+            @Param("channel") String channel,
             @Param("keyword") String keyword,
             Pageable pageable
     );
 
     // Đếm theo trạng thái
     long countByStatus(Order.OrderStatus status);
+
+    // Lấy số thứ tự lớn nhất trong ngày (để tránh trùng sau restart)
+    @Query("SELECT MAX(o.orderCode) FROM Order o WHERE o.orderCode LIKE :prefix")
+    String findMaxOrderCodeByPrefix(@Param("prefix") String prefix);
+
+    // Lấy các đơn DRAFT còn hiệu lực (cho POS hold list)
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.status = :status AND o.expiresAt > :now ORDER BY o.createdAt DESC")
+    List<Order> findActiveDrafts(@Param("status") Order.OrderStatus status, @Param("now") java.time.LocalDateTime now);
+
+    // Lấy các đơn DRAFT đã hết hạn (cho job release)
+    @Query("SELECT o FROM Order o WHERE o.status = :status AND o.expiresAt <= :now")
+    List<Order> findExpiredDrafts(@Param("status") Order.OrderStatus status, @Param("now") java.time.LocalDateTime now);
 }

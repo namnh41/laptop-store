@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 100">
+  <!-- Brick pattern -->
+  <rect x="0" y="8" width="38" height="16" rx="2" fill="#1e293b"/>
+  <rect x="42" y="8" width="38" height="16" rx="2" fill="#1e293b"/>
+
+  <rect x="0" y="29" width="38" height="16" rx="2" fill="#e74c3c"/>
+  <rect x="42" y="29" width="38" height="16" rx="2" fill="#e74c3c"/>
+  <rect x="84" y="29" width="38" height="16" rx="2" fill="#e74c3c"/>
+
+  <rect x="0" y="50" width="38" height="16" rx="2" fill="#1e293b"/>
+  <rect x="42" y="50" width="38" height="16" rx="2" fill="#1e293b"/>
+
+  <!-- BRIX wordmark -->
+  <text x="138" y="66" font-family="Georgia,serif" font-weight="700" font-size="50" letter-spacing="-1" fill="#1e293b">BRIX</text>
+
+  <!-- Red accent -->
+  <rect x="138" y="72" width="134" height="2" rx="1" fill="#e74c3c"/>
+
+  <!-- Tagline -->
+  <text x="139" y="88" font-family="Georgia,serif" font-size="9" letter-spacing="4" fill="#64748b">LAPTOP STORE</text>
+</svg>

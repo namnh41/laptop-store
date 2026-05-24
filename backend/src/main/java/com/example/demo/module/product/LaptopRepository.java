@@ -15,8 +15,21 @@ public interface LaptopRepository extends JpaRepository<Laptop, Long> {
 
     Optional<Laptop> findBySlug(String slug);
 
-    boolean existsByName(String name);
-    boolean existsBySlug(String slug);
+    Optional<Laptop> findByName(String name);
+
+    // Tìm theo slug/name bất kể deleted_at (native query bỏ qua @SQLRestriction)
+    @org.springframework.data.jpa.repository.Query(
+            value = "SELECT * FROM laptops WHERE slug = :slug LIMIT 1",
+            nativeQuery = true)
+    Optional<Laptop> findBySlugIgnoreActiveStatus(@org.springframework.data.repository.query.Param("slug") String slug);
+
+    @org.springframework.data.jpa.repository.Query(
+            value = "SELECT * FROM laptops WHERE name = :name LIMIT 1",
+            nativeQuery = true)
+    Optional<Laptop> findByNameIgnoreActiveStatus(@org.springframework.data.repository.query.Param("name") String name);
+
+    boolean existsByNameAndIsActiveTrue(String name);
+    boolean existsBySlugAndIsActiveTrue(String slug);
 
     // Tìm kiếm + lọc có phân trang, đếm variant count
     @Query(value = """

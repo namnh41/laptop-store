@@ -2,15 +2,18 @@ package com.example.demo.module.product;
 
 import com.example.demo.common.ApiResponse;
 import com.example.demo.module.product.dto.*;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -64,6 +67,13 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 
+    // GET /laptops/id/{id} — lấy laptop theo id (cho trang detail admin)
+    @GetMapping("/id/{id}")
+    public ResponseEntity<ApiResponse<LaptopResponse>> getById(@PathVariable Long id) {
+        Laptop laptop = productService.findById(id);
+        return ResponseEntity.ok(ApiResponse.success(toDetailResponse(laptop)));
+    }
+
     // GET /laptops/{slug}
     @GetMapping("/{slug}")
     public ResponseEntity<ApiResponse<LaptopResponse>> getBySlug(@PathVariable String slug) {
@@ -87,6 +97,22 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success(categories));
     }
 
+    // GET /laptops/variants/by-sku/{sku} — POS tìm variant theo SKU
+    @GetMapping("/variants/by-sku/{sku}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getVariantBySku(@PathVariable String sku) {
+        LaptopVariant variant = productService.findVariantBySku(sku.toUpperCase());
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("id",        variant.getId());
+        result.put("sku",       variant.getSku());
+        result.put("laptopId",  variant.getLaptop().getId());
+        result.put("variantInfo", variant.getOptionValues().stream()
+                .map(ov -> ov.getValue()).collect(java.util.stream.Collectors.joining(" / ")));
+        result.put("price",     variant.getPrice());
+        result.put("salePrice", variant.getSalePrice());
+        result.put("stock",     variant.getStock());
+        return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
     // GET /laptops/{id}/variants
     @GetMapping("/{id}/variants")
     public ResponseEntity<ApiResponse<List<VariantResponse>>> getVariants(@PathVariable Long id) {
@@ -95,7 +121,117 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success(variants));
     }
 
+    // ==================== ADMIN ONLY ====================
 
+    // POST /laptops
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<LaptopResponse>> create(
+            @Valid @RequestBody LaptopRequest request) {
+
+        Laptop laptop = toEntity(request);
+        Laptop saved = productService.createLaptop(laptop);
+        String msg = saved.getIsActive() != null && saved.getCreatedAt() != null
+                && saved.getCreatedAt().isBefore(java.time.LocalDateTime.now().minusSeconds(5))
+                ? "Đã khôi phục laptop đã xóa trước đó"
+                : "Thêm laptop thành công";
+        return ResponseEntity.ok(ApiResponse.success(msg, toDetailResponse(saved)));
+    }
+
+    // PUT /laptops/{id}
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<LaptopResponse>> update(
+            @PathVariable Long id,
+            @Valid @RequestBody LaptopRequest request) {
+
+        Laptop updated = productService.updateLaptop(id, toEntity(request));
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật thành công", toDetailResponse(updated)));
+    }
+
+    // DELETE /laptops/{id}
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
+        productService.softDeleteLaptop(id);
+        return ResponseEntity.ok(ApiResponse.success("Xóa laptop thành công"));
+    }
+
+    // POST /laptops/{id}/variants
+    @PostMapping("/{id}/variants")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<VariantResponse>> createVariant(
+            @PathVariable Long id,
+            @Valid @RequestBody VariantRequest request) {
+
+        Laptop laptop = productService.findById(id);
+
+        LaptopVariant variant = new LaptopVariant();
+        variant.setLaptop(laptop);
+        variant.setSku(request.sku);
+        variant.setPrice(request.price);
+        variant.setSalePrice(request.salePrice);
+        variant.setStock(request.stock);
+
+        // Map optionValueIds → OptionValue entities (fetch từ DB để có đủ relationship)
+        List<OptionValue> optionValues = request.optionValueIds.stream()
+                .map(productService::findOptionValueById)
+                .collect(Collectors.toList());
+        variant.setOptionValues(optionValues);
+
+        LaptopVariant saved = productService.createVariant(variant);
+        return ResponseEntity.ok(ApiResponse.success("Thêm variant thành công", toVariantResponse(saved)));
+    }
+
+    // GET /laptops/variants/{variantId}/laptop-id — lấy laptopId từ variantId
+    @GetMapping("/variants/{variantId}/laptop-id")
+    public ResponseEntity<ApiResponse<Long>> getLaptopIdByVariant(@PathVariable Long variantId) {
+        LaptopVariant variant = productService.findVariantById(variantId);
+        return ResponseEntity.ok(ApiResponse.success(variant.getLaptop().getId()));
+    }
+
+    // PUT /laptops/variants/{variantId}
+    @PutMapping("/variants/{variantId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<VariantResponse>> updateVariant(
+            @PathVariable Long variantId,
+            @Valid @RequestBody VariantRequest request) {
+
+        // Map optionValueIds → OptionValue entities
+        List<OptionValue> optionValues = request.optionValueIds.stream()
+                .map(productService::findOptionValueById)
+                .collect(Collectors.toList());
+
+        LaptopVariant updated = new LaptopVariant();
+        updated.setSku(request.sku);
+        updated.setPrice(request.price);
+        updated.setSalePrice(request.salePrice);
+        updated.setStock(request.stock);
+        updated.setOptionValues(optionValues);
+        updated.setIsActive(true);
+
+        LaptopVariant saved = productService.updateVariant(variantId, updated);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật variant thành công", toVariantResponse(saved)));
+    }
+
+    // DELETE /laptops/variants/{variantId}
+    @DeleteMapping("/variants/{variantId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Void>> deleteVariant(@PathVariable Long variantId) {
+        productService.deleteVariant(variantId);
+        return ResponseEntity.ok(ApiResponse.success("Xóa variant thành công"));
+    }
+
+    // PATCH /laptops/variants/{variantId}/stock
+    @PatchMapping("/variants/{variantId}/stock")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Void>> updateStock(
+            @PathVariable Long variantId,
+            @RequestParam int stock) {
+
+        productService.updateVariantStock(variantId, stock);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật tồn kho thành công"));
+    }
 
     // ==================== MAPPER ====================
 
@@ -107,7 +243,9 @@ public class ProductController {
         dto.setThumbnail(laptop.getThumbnail());
         dto.setBasePrice(laptop.getBasePrice());
         dto.setBrandName(laptop.getBrand().getName());
+        dto.setBrandId(laptop.getBrand().getId());
         dto.setCategoryName(laptop.getCategory().getName());
+        dto.setCategoryId(laptop.getCategory().getId());
         // Đếm số variant active
         int count = laptop.getVariants() == null ? 0 :
                 (int) laptop.getVariants().stream().filter(v -> v.getIsActive()).count();
