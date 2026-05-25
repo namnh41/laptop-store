@@ -8,5 +8,11 @@ import java.util.Optional;
 @Repository
 public interface RoleRepository extends JpaRepository<Role, Integer> {
 
+
+
+
+
+
+    
     Optional<Role> findByName(Role.RoleName name);
 }

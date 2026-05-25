@@ -28,7 +28,7 @@ public class ApiResponse<T> {
         res.data = data;
         return res;
     }
-           
+
     // Thành công không có data (VD: xóa)
     public static <T> ApiResponse<T> success(String message) {
         ApiResponse<T> res = new ApiResponse<>();
