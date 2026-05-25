@@ -31,23 +31,21 @@ public class DataSeeder implements CommandLineRunner {
             });
         }
 
-        // 2. Tạo tài khoản admin mặc định nếu chưa tồn tại
-        if (!userRepository.existsByEmail("admin@gmail.com")) {
-            Role adminRole = roleRepository.findByName(Role.RoleName.ADMIN)
-                    .orElseThrow(() -> new RuntimeException("Lỗi: Không tìm thấy Role ADMIN"));
+        // 2. Tạo hoặc cập nhật tài khoản admin mặc định để luôn đảm bảo mật khẩu là 123456
+        Role adminRole = roleRepository.findByName(Role.RoleName.ADMIN)
+                .orElseThrow(() -> new RuntimeException("Lỗi: Không tìm thấy Role ADMIN"));
 
-            User admin = new User();
-            admin.setEmail("admin@gmail.com");
-            admin.setPasswordHash(passwordEncoder.encode("123456"));
-            admin.setFullName("Quản Trị Viên");
-            admin.setRole(adminRole);
-            admin.setIsActive(true);
-            admin.setAuthProvider(User.AuthProvider.LOCAL);
-            
-            userRepository.save(admin);
-            System.out.println("===============================================");
-            System.out.println("Đã tạo tài khoản mặc định: admin@gmail.com / 123456");
-            System.out.println("===============================================");
-        }
+        User admin = userRepository.findByEmail("admin@gmail.com").orElse(new User());
+        admin.setEmail("admin@gmail.com");
+        admin.setPasswordHash(passwordEncoder.encode("123456"));
+        admin.setFullName("Quản Trị Viên");
+        admin.setRole(adminRole);
+        admin.setIsActive(true);
+        admin.setAuthProvider(User.AuthProvider.LOCAL);
+        
+        userRepository.save(admin);
+        System.out.println("===============================================");
+        System.out.println("Đã đồng bộ/tạo tài khoản mặc định: admin@gmail.com / 123456");
+        System.out.println("===============================================");
     }
 }
