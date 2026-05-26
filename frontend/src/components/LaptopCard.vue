@@ -26,18 +26,31 @@
                 <RouterLink :to="`/laptops/${laptop.slug}`" class="btn btn-outline-primary btn-sm w-100 mt-2">
                     Xem chi tiết
                 </RouterLink>
+                <button class="btn btn-sm w-100 mt-1"
+                    :class="inCompare ? 'btn-warning' : 'btn-outline-secondary'"
+                    :disabled="!inCompare && compareStore.isFull"
+                    @click.prevent="compareStore.toggle(laptop.slug)">
+                    {{ inCompare ? '✓ Đang so sánh' : (compareStore.isFull ? 'Đã đủ 3 SP' : '⚖️ So sánh') }}
+                </button>
             </div>
         </div>
     </div>
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+import { useCompareStore } from '../stores/compareStore'
+
+const compareStore = useCompareStore()
+
+const props = defineProps({
     laptop: {
         type: Object,
         required: true
     }
 })
+
+const inCompare = computed(() => compareStore.isInCompare(props.laptop.slug))
 
 function formatPrice(price) {
     return new Intl.NumberFormat('vi-VN', {

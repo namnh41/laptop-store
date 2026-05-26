@@ -74,6 +74,9 @@ public class Order {
     @Column(length = 10)
     private String channel = "ONLINE"; // ONLINE hoặc POS
 
+    @Column(name = "shipping_method", length = 20)
+    private String shippingMethod = "STANDARD"; // STANDARD hoặc EXPRESS
+
     @Column(length = 50)
     private String couponCode;
 

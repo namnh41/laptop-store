@@ -250,6 +250,8 @@ public class ProductController {
         int count = laptop.getVariants() == null ? 0 :
                 (int) laptop.getVariants().stream().filter(v -> v.getIsActive()).count();
         dto.setVariantCount(count);
+        dto.setAvgRating(laptop.getAvgRating());
+        dto.setReviewCount(laptop.getReviewCount());
         return dto;
     }
 

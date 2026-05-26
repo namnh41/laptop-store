@@ -27,9 +27,9 @@
                         <div class="mb-3">
                             <div class="d-flex justify-content-between">
                                 <label class="form-label fw-bold">Mật khẩu</label>
-                                <a href="#" class="small text-primary text-decoration-none">
+                                <RouterLink to="/forgot-password" class="small text-primary text-decoration-none">
                                     Quên mật khẩu?
-                                </a>
+                                </RouterLink>
                             </div>
                             <div class="input-group">
                                 <input v-model="form.password" :type="showPassword ? 'text' : 'password'"
@@ -61,11 +61,9 @@
                             <hr class="flex-grow-1">
                         </div>
 
-                        <!-- Google Login (UI only, tích hợp sau) -->
-                        <button class="btn btn-outline-secondary w-100 mb-3" @click="handleGoogleLogin">
-                            <img src="https://www.google.com/favicon.ico" width="18" class="me-2">
-                            Đăng nhập với Google
-                        </button>
+                        <!-- Google Login -->
+                        <div id="google-signin-btn" class="d-flex justify-content-center mb-3"></div>
+                        <div v-if="googleError" class="alert alert-danger py-2 small mb-2">{{ googleError }}</div>
 
                         <!-- Link đăng ký -->
                         <p class="text-center text-muted small mb-0">
@@ -82,7 +80,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 
@@ -95,6 +93,7 @@ const errors = ref({})
 const loginError = ref('')
 const loading = ref(false)
 const showPassword = ref(false)
+const googleError = ref('')
 
 function validate() {
     errors.value = {}
@@ -113,7 +112,6 @@ async function handleLogin() {
     loginError.value = ''
     try {
         await authStore.login(form.value.email, form.value.password)
-        // Redirect về trang trước đó nếu có
         const redirect = route.query.redirect || '/'
         router.push(redirect)
     } catch (e) {
@@ -123,8 +121,47 @@ async function handleLogin() {
     }
 }
 
-function handleGoogleLogin() {
-    // Tích hợp Google OAuth sau
-    alert('Tính năng đang được phát triển!')
+function decodeJwtPayload(token) {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    return JSON.parse(new TextDecoder().decode(bytes))
 }
+
+async function handleGoogleCredential(response) {
+    googleError.value = ''
+    try {
+        const payload = decodeJwtPayload(response.credential)
+        await authStore.loginWithGoogle(
+            payload.sub,
+            payload.email,
+            payload.name,
+            payload.picture
+        )
+        const redirect = route.query.redirect || '/'
+        router.push(redirect)
+    } catch (e) {
+        googleError.value = e.response?.data?.message || 'Đăng nhập Google thất bại'
+    }
+}
+
+onMounted(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID_HERE') return
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.onload = () => {
+        window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredential,
+        })
+        window.google.accounts.id.renderButton(
+            document.getElementById('google-signin-btn'),
+            { theme: 'outline', size: 'large', width: 340, text: 'signin_with', locale: 'vi' }
+        )
+    }
+    document.head.appendChild(script)
+})
 </script>

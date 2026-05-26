@@ -34,56 +34,68 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            // Tắt CSRF vì dùng JWT (stateless)
-            .csrf(AbstractHttpConfigurer::disable)
+                // Tắt CSRF vì dùng JWT (stateless)
+                .csrf(AbstractHttpConfigurer::disable)
 
-            // Cấu hình CORS
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                // Cấu hình CORS
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-            // Stateless - không dùng session
-            .sessionManagement(session ->
-                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Stateless - không dùng session
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-            // Phân quyền các endpoint
-            .authorizeHttpRequests(auth -> auth
+                // Phân quyền các endpoint
+                .authorizeHttpRequests(auth -> auth
 
-                // Public - ai cũng truy cập được
-                .requestMatchers("/auth/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/laptops/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/brands/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/categories/**").permitAll()
+                        // Public - ai cũng truy cập được
+                        .requestMatchers("/uploads/**").permitAll()
+                        .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/payment/vnpay/return").permitAll()
+                        .requestMatchers("/payment/vnpay/ipn").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/laptops/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/laptops/brands").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/laptops/categories").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/brands/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/reviews/laptop/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/returns/reasons").permitAll()
 
-                // Giỏ hàng - guest cũng dùng được (kiểm tra trong CartController)
-                .requestMatchers("/cart/**").permitAll()
+                        // Giỏ hàng - guest cũng dùng được (kiểm tra trong CartController)
+                        .requestMatchers("/cart/**").permitAll()
 
-                // Đặt hàng - guest cũng dùng được
-                .requestMatchers(HttpMethod.POST, "/orders").permitAll()
-                .requestMatchers(HttpMethod.GET, "/orders/{orderCode}").permitAll()
+                        // Đặt hàng - guest cũng dùng được
+                        .requestMatchers(HttpMethod.POST, "/orders").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/orders/buy-now").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/orders/{orderCode}").permitAll()
 
-                // Còn lại phải đăng nhập
-                .anyRequest().authenticated()
-            )
+                        // Mã giảm giá - public
+                        .requestMatchers(HttpMethod.POST, "/coupons/validate").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/coupons/my").permitAll()
 
-            // Thêm JWT filter trước UsernamePasswordAuthenticationFilter
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                        // Còn lại phải đăng nhập
+                        .anyRequest().authenticated()
+                )
 
-            // Xử lý lỗi 401 / 403
-            .exceptionHandling(ex -> ex
-                .authenticationEntryPoint((request, response, e) -> {
-                    response.setStatus(401);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write(
-                        "{\"success\":false,\"message\":\"Vui lòng đăng nhập\"}"
-                    );
-                })
-                .accessDeniedHandler((request, response, e) -> {
-                    response.setStatus(403);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write(
-                        "{\"success\":false,\"message\":\"Bạn không có quyền thực hiện hành động này\"}"
-                    );
-                })
-            );
+                // Thêm JWT filter trước UsernamePasswordAuthenticationFilter
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+
+                // Xử lý lỗi 401 / 403
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, e) -> {
+                            response.setStatus(401);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write(
+                                    "{\"success\":false,\"message\":\"Vui lòng đăng nhập\"}"
+                            );
+                        })
+                        .accessDeniedHandler((request, response, e) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write(
+                                    "{\"success\":false,\"message\":\"Bạn không có quyền thực hiện hành động này\"}"
+                            );
+                        })
+                );
 
         return http.build();
     }

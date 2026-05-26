@@ -120,6 +120,9 @@ public class CartController {
                 itemDto.quantity    = item.getQuantity();
                 itemDto.subtotal    = itemDto.unitPrice.multiply(BigDecimal.valueOf(itemDto.quantity));
                 itemDto.stock       = item.getVariant().getStock();
+                var laptop = item.getVariant().getLaptop();
+                itemDto.brandId    = laptop.getBrand() != null ? laptop.getBrand().getId() : null;
+                itemDto.categoryId = laptop.getCategory() != null ? laptop.getCategory().getId() : null;
                 return itemDto;
             }).collect(Collectors.toList());
 
@@ -166,6 +169,8 @@ public class CartController {
         public BigDecimal unitPrice;
         public int quantity;
         public BigDecimal subtotal;
-        public int stock;            // Để frontend biết tồn kho còn bao nhiêu
+        public int stock;
+        public Integer brandId;
+        public Integer categoryId;
     }
 }

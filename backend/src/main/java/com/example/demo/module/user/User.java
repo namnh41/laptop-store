@@ -44,6 +44,9 @@ public class User {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    @Column(name = "must_change_password", nullable = false)
+    private Boolean mustChangePassword = false;
+
     // Google OAuth
     @Column(name = "google_id", unique = true)
     private String googleId;

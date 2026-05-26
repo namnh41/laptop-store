@@ -118,12 +118,12 @@ public class CouponController {
         return c;
     }
 
-    // GET /coupons/my — Mã của user đang đăng nhập
+    // GET /coupons/my — Tất cả mã còn hiệu lực, lọc mã user đã dùng
     @GetMapping("/my")
-    public ResponseEntity<ApiResponse<java.util.List<UserCoupon>>> getMyCoupons(
-            @RequestAttribute com.example.demo.module.user.User currentUser) {
-        return ResponseEntity.ok(ApiResponse.success(
-                couponService.getUserCoupons(currentUser.getId())));
+    public ResponseEntity<ApiResponse<java.util.List<Coupon>>> getMyCoupons(
+            @RequestAttribute(required = false) com.example.demo.module.user.User currentUser) {
+        Long userId = currentUser != null ? currentUser.getId() : null;
+        return ResponseEntity.ok(ApiResponse.success(couponService.getUsableCoupons(userId)));
     }
 }
 

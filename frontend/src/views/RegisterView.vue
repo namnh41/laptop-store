@@ -82,10 +82,8 @@
                         </div>
 
                         <!-- Google Register -->
-                        <button class="btn btn-outline-secondary w-100 mb-3" @click="handleGoogleLogin">
-                            <img src="https://www.google.com/favicon.ico" width="18" class="me-2">
-                            Đăng ký với Google
-                        </button>
+                        <div id="google-register-btn" class="d-flex justify-content-center mb-3"></div>
+                        <div v-if="googleError" class="alert alert-danger py-2 small mb-2">{{ googleError }}</div>
 
                         <!-- Link đăng nhập -->
                         <p class="text-center text-muted small mb-0">
@@ -102,12 +100,13 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const googleError = ref('')
 
 const form = ref({ fullName: '', email: '', password: '', confirmPassword: '' })
 const errors = ref({})
@@ -158,7 +157,41 @@ async function handleRegister() {
     }
 }
 
-function handleGoogleLogin() {
-    alert('Tính năng đang được phát triển!')
+function decodeJwtPayload(token) {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    return JSON.parse(new TextDecoder().decode(bytes))
 }
+
+async function handleGoogleCredential(response) {
+    googleError.value = ''
+    try {
+        const payload = decodeJwtPayload(response.credential)
+        await authStore.loginWithGoogle(payload.sub, payload.email, payload.name, payload.picture)
+        router.push('/')
+    } catch (e) {
+        googleError.value = e.response?.data?.message || 'Đăng nhập Google thất bại'
+    }
+}
+
+onMounted(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID_HERE') return
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.onload = () => {
+        window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredential,
+        })
+        window.google.accounts.id.renderButton(
+            document.getElementById('google-register-btn'),
+            { theme: 'outline', size: 'large', width: 340, text: 'signup_with', locale: 'vi' }
+        )
+    }
+    document.head.appendChild(script)
+})
 </script>

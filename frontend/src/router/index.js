@@ -10,9 +10,15 @@ const routes = [
     { path: '/cart', name: 'Cart', component: () => import('../views/CartView.vue') },
     { path: '/checkout', name: 'Checkout', component: () => import('../views/CheckoutView.vue') },
     { path: '/orders', name: 'Orders', component: () => import('../views/OrdersView.vue'), meta: { requiresAuth: true } },
+    { path: '/orders/:orderCode', name: 'OrderDetail', component: () => import('../views/OrderDetailView.vue'), meta: { requiresAuth: true } },
+    { path: '/my-returns', name: 'MyReturns', component: () => import('../views/ReturnsView.vue'), meta: { requiresAuth: true } },
     { path: '/login', name: 'Login', component: () => import('../views/LoginView.vue'), meta: { guestOnly: true } },
     { path: '/register', name: 'Register', component: () => import('../views/RegisterView.vue'), meta: { guestOnly: true } },
+    { path: '/forgot-password', name: 'ForgotPassword', component: () => import('../views/ForgotPasswordView.vue'), meta: { guestOnly: true } },
+    { path: '/reset-password', name: 'ResetPassword', component: () => import('../views/ResetPasswordView.vue') },
+    { path: '/force-change-password', name: 'ForceChangePassword', component: () => import('../views/ForceChangePasswordView.vue'), meta: { requiresAuth: true } },
     { path: '/profile', name: 'Profile', component: () => import('../views/ProfileView.vue'), meta: { requiresAuth: true } },
+    { path: '/compare', name: 'Compare', component: () => import('../views/CompareView.vue') },
 
     // ==================== ADMIN ====================
     {
@@ -28,6 +34,9 @@ const routes = [
             { path: 'users', name: 'AdminUsers', component: () => import('../views/admin/AdminUsers.vue') },
             { path: 'coupons', name: 'AdminCoupons', component: () => import('../views/admin/AdminCoupons.vue') },
             { path: 'serials', name: 'AdminSerials', component: () => import('../views/admin/AdminSerials.vue') },
+            { path: 'customers', name: 'AdminCustomers', component: () => import('../views/admin/AdminCustomers.vue') },
+            { path: 'returns', name: 'AdminReturns', component: () => import('../views/admin/AdminReturns.vue') },
+            { path: 'staff', name: 'AdminStaff', component: () => import('../views/admin/AdminStaff.vue') },
         ]
     },
 
@@ -43,6 +52,13 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
     const authStore = useAuthStore()
+
+    // Force change password — redirect everywhere except the force-change page itself
+    if (authStore.isLoggedIn && authStore.user?.mustChangePassword
+        && to.name !== 'ForceChangePassword' && to.name !== 'Login') {
+        return next({ name: 'ForceChangePassword' })
+    }
+
     if (to.meta.requiresAuth && !authStore.isLoggedIn) {
         next({ name: 'Login', query: { redirect: to.fullPath } })
     } else if (to.meta.requiresAdmin && !authStore.isAdminOrStaff) {

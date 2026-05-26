@@ -59,18 +59,39 @@ public class OrderService {
 
     // ==================== TẠO ĐƠN HÀNG ====================
 
+    private BigDecimal calcWarrantyFee(BigDecimal unitPrice, int quantity, int warrantyMonths) {
+        if (warrantyMonths == 12) return unitPrice.multiply(BigDecimal.valueOf(quantity)).multiply(new BigDecimal("0.05"));
+        if (warrantyMonths == 24) return unitPrice.multiply(BigDecimal.valueOf(quantity)).multiply(new BigDecimal("0.10"));
+        return BigDecimal.ZERO;
+    }
+
     @Transactional
     public Order createFromCart(Cart cart, User user,
                                 String recipientName, String recipientPhone,
                                 String shippingAddress,
-                                Order.PaymentMethod paymentMethod, String note) {
+                                Order.PaymentMethod paymentMethod, String note,
+                                List<Long> variantIds, String couponCode,
+                                String shippingMethod,
+                                java.util.Map<Long, Integer> warrantyMap) {
 
         if (cart.getItems() == null || cart.getItems().isEmpty()) {
             throw new RuntimeException("Giỏ hàng đang trống");
         }
 
+        // Lọc các item được chọn (null = tất cả)
+        List<com.example.demo.module.cart.CartItem> selectedItems =
+                (variantIds != null && !variantIds.isEmpty())
+                        ? cart.getItems().stream()
+                                .filter(ci -> variantIds.contains(ci.getVariant().getId()))
+                                .collect(Collectors.toList())
+                        : new java.util.ArrayList<>(cart.getItems());
+
+        if (selectedItems.isEmpty()) {
+            throw new RuntimeException("Không có sản phẩm nào được chọn");
+        }
+
         // Tính tiền & tạo order items
-        List<OrderItem> orderItems = cart.getItems().stream().map(cartItem -> {
+        List<OrderItem> orderItems = selectedItems.stream().map(cartItem -> {
             var variant  = cartItem.getVariant();
             var laptop   = variant.getLaptop();
             var price    = variant.getCurrentPrice();
@@ -86,13 +107,19 @@ public class OrderService {
                     .map(ov -> ov.getValue())
                     .collect(Collectors.joining(" / "));
 
+            int wMonths = (warrantyMap != null && warrantyMap.containsKey(variant.getId()))
+                    ? warrantyMap.get(variant.getId()) : 6;
+            BigDecimal wFee = calcWarrantyFee(price, qty, wMonths);
+
             OrderItem item = new OrderItem();
             item.setVariant(variant);
             item.setLaptopName(laptop.getName());
             item.setVariantInfo(variantInfo);
             item.setUnitPrice(price);
             item.setQuantity(qty);
-            item.setSubtotal(price.multiply(BigDecimal.valueOf(qty)));
+            item.setSubtotal(price.multiply(BigDecimal.valueOf(qty)).add(wFee));
+            item.setWarrantyMonths(wMonths);
+            item.setWarrantyFee(wFee);
             return item;
         }).collect(Collectors.toList());
 
@@ -101,8 +128,21 @@ public class OrderService {
                 .map(OrderItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal shippingFee = BigDecimal.ZERO; // Tạm thời miễn phí vận chuyển
-        BigDecimal total = subtotal.add(shippingFee);
+        String resolvedShipping = (shippingMethod != null && shippingMethod.equals("EXPRESS")) ? "EXPRESS" : "STANDARD";
+        BigDecimal shippingFee = resolvedShipping.equals("EXPRESS")
+                ? BigDecimal.valueOf(50_000) : BigDecimal.valueOf(30_000);
+
+        // Áp mã giảm giá
+        BigDecimal discount = BigDecimal.ZERO;
+        String appliedCoupon = null;
+        if (couponCode != null && !couponCode.isBlank()) {
+            Long userId = user != null ? user.getId() : null;
+            discount = couponService.applyCoupon(couponCode, subtotal, userId,
+                    extractBrandIds(orderItems), extractCategoryIds(orderItems));
+            appliedCoupon = couponCode.toUpperCase();
+        }
+
+        BigDecimal total = subtotal.add(shippingFee).subtract(discount).max(BigDecimal.ZERO);
 
         // Tạo đơn hàng
         Order order = new Order();
@@ -113,12 +153,18 @@ public class OrderService {
         order.setShippingAddress(shippingAddress);
         order.setSubtotal(subtotal);
         order.setShippingFee(shippingFee);
-        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setDiscountAmount(discount);
         order.setTotal(total);
+        order.setCouponCode(appliedCoupon);
         order.setPaymentMethod(paymentMethod);
         order.setNote(note);
+        order.setShippingMethod(resolvedShipping);
         order.setStatus(Order.OrderStatus.PENDING);
-        order.setPaymentStatus(Order.PaymentStatus.UNPAID);
+        order.setPaymentStatus(
+                paymentMethod == Order.PaymentMethod.COD
+                        ? Order.PaymentStatus.PAID
+                        : Order.PaymentStatus.UNPAID
+        );
 
         // Link order items → order
         orderItems.forEach(item -> item.setOrder(order));
@@ -126,13 +172,15 @@ public class OrderService {
 
         Order savedOrder = orderRepository.save(order);
 
-        // Trừ tồn kho
-        cart.getItems().forEach(cartItem ->
-                productService.decreaseStock(cartItem.getVariant().getId(), cartItem.getQuantity())
-        );
+        if (appliedCoupon != null) {
+            couponService.recordUsage(appliedCoupon, user != null ? user.getId() : null);
+        }
 
-        // Xóa giỏ hàng sau khi đặt hàng
-        cartService.clearCart(cart);
+        // Trừ tồn kho và xóa khỏi giỏ hàng (chỉ các item được đặt)
+        selectedItems.forEach(cartItem -> {
+            productService.decreaseStock(cartItem.getVariant().getId(), cartItem.getQuantity());
+            cartService.removeItem(cart, cartItem.getVariant().getId());
+        });
 
         return savedOrder;
     }
@@ -151,6 +199,10 @@ public class OrderService {
 
     public Page<Order> getOrdersByUser(Long userId, Pageable pageable) {
         return orderRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+    }
+
+    public Page<Order> getOrdersByUserAndStatus(Long userId, Order.OrderStatus status, Pageable pageable) {
+        return orderRepository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status, pageable);
     }
 
     public Page<Order> getOrdersByStatus(Order.OrderStatus status, Pageable pageable) {
@@ -236,6 +288,8 @@ public class OrderService {
                     .collect(Collectors.joining(" / "));
 
             BigDecimal price = variant.getSalePrice() != null ? variant.getSalePrice() : variant.getPrice();
+            int wMonths = reqItem.getWarrantyMonths();
+            BigDecimal wFee = calcWarrantyFee(price, 1, wMonths);
 
             OrderItem item = new OrderItem();
             item.setVariant(variant);
@@ -243,8 +297,10 @@ public class OrderService {
             item.setVariantInfo(variantInfo);
             item.setUnitPrice(price);
             item.setQuantity(1);
-            item.setSubtotal(price);
+            item.setSubtotal(price.add(wFee));
             item.setSerialNumber(serial.getSerialNumber());
+            item.setWarrantyMonths(wMonths);
+            item.setWarrantyFee(wFee);
             return item;
         }).collect(Collectors.toList());
 
@@ -406,6 +462,8 @@ public class OrderService {
                     .collect(Collectors.joining(" / "));
 
             BigDecimal price = variant.getSalePrice() != null ? variant.getSalePrice() : variant.getPrice();
+            int wMonths = reqItem.getWarrantyMonths();
+            BigDecimal wFee = calcWarrantyFee(price, 1, wMonths);
 
             OrderItem item = new OrderItem();
             item.setVariant(variant);
@@ -413,8 +471,10 @@ public class OrderService {
             item.setVariantInfo(variantInfo);
             item.setUnitPrice(price);
             item.setQuantity(1);
-            item.setSubtotal(price);
+            item.setSubtotal(price.add(wFee));
             item.setSerialNumber(serial.getSerialNumber());
+            item.setWarrantyMonths(wMonths);
+            item.setWarrantyFee(wFee);
             return item;
         }).collect(Collectors.toList());
 
@@ -466,6 +526,180 @@ public class OrderService {
         );
 
         return savedOrder;
+    }
+
+    // ==================== MUA NGAY (không qua giỏ hàng) ====================
+
+    @Transactional
+    public Order createBuyNow(Long variantId, int quantity, User user,
+                               String recipientName, String recipientPhone,
+                               String shippingAddress, Order.PaymentMethod paymentMethod, String note,
+                               String couponCode, String shippingMethod, Integer warrantyMonths) {
+
+        var variant = productService.findVariantById(variantId);
+        var laptop  = variant.getLaptop();
+
+        if (variant.getStock() < quantity) {
+            throw new RuntimeException("Sản phẩm '" + laptop.getName() + "' không đủ hàng");
+        }
+
+        String variantInfo = variant.getOptionValues().stream()
+                .map(ov -> ov.getValue())
+                .collect(Collectors.joining(" / "));
+
+        BigDecimal price = variant.getCurrentPrice();
+        int wMonths = (warrantyMonths != null && (warrantyMonths == 12 || warrantyMonths == 24)) ? warrantyMonths : 6;
+        BigDecimal wFee = calcWarrantyFee(price, quantity, wMonths);
+
+        OrderItem item = new OrderItem();
+        item.setVariant(variant);
+        item.setLaptopName(laptop.getName());
+        item.setVariantInfo(variantInfo);
+        item.setUnitPrice(price);
+        item.setQuantity(quantity);
+        item.setSubtotal(price.multiply(BigDecimal.valueOf(quantity)).add(wFee));
+        item.setWarrantyMonths(wMonths);
+        item.setWarrantyFee(wFee);
+
+        BigDecimal subtotal = item.getSubtotal();
+        String resolvedShipping = (shippingMethod != null && shippingMethod.equals("EXPRESS")) ? "EXPRESS" : "STANDARD";
+        BigDecimal shippingFee = resolvedShipping.equals("EXPRESS")
+                ? BigDecimal.valueOf(50_000) : BigDecimal.valueOf(30_000);
+
+        // Áp mã giảm giá
+        List<OrderItem> singleItemList = new java.util.ArrayList<>();
+        singleItemList.add(item);
+        BigDecimal discount = BigDecimal.ZERO;
+        String appliedCoupon = null;
+        if (couponCode != null && !couponCode.isBlank()) {
+            Long userId = user != null ? user.getId() : null;
+            discount = couponService.applyCoupon(couponCode, subtotal, userId,
+                    extractBrandIds(singleItemList), extractCategoryIds(singleItemList));
+            appliedCoupon = couponCode.toUpperCase();
+        }
+
+        Order order = new Order();
+        order.setUser(user);
+        order.setOrderCode(generateOrderCode());
+        order.setRecipientName(recipientName);
+        order.setRecipientPhone(recipientPhone);
+        order.setShippingAddress(shippingAddress);
+        order.setSubtotal(subtotal);
+        order.setShippingFee(shippingFee);
+        order.setDiscountAmount(discount);
+        order.setTotal(subtotal.add(shippingFee).subtract(discount).max(BigDecimal.ZERO));
+        order.setCouponCode(appliedCoupon);
+        order.setPaymentMethod(paymentMethod);
+        order.setNote(note);
+        order.setShippingMethod(resolvedShipping);
+        order.setStatus(Order.OrderStatus.PENDING);
+        order.setPaymentStatus(
+                paymentMethod == Order.PaymentMethod.COD
+                        ? Order.PaymentStatus.PAID
+                        : Order.PaymentStatus.UNPAID
+        );
+
+        item.setOrder(order);
+        order.setItems(singleItemList);
+
+        Order savedOrder = orderRepository.save(order);
+
+        if (appliedCoupon != null) {
+            couponService.recordUsage(appliedCoupon, user != null ? user.getId() : null);
+        }
+
+        productService.decreaseStock(variantId, quantity);
+
+        return savedOrder;
+    }
+
+    // ==================== VNPAY PENDING ====================
+
+    // Lấy đơn VNPay chưa thanh toán của user (trả về đơn mới nhất)
+    public Optional<Order> getPendingVnpayOrder(Long userId) {
+        List<Order> orders = orderRepository.findPendingVnpayByUserId(
+                userId, Order.PaymentMethod.VNPAY, Order.PaymentStatus.UNPAID, Order.OrderStatus.PENDING
+        );
+        return orders.isEmpty() ? Optional.empty() : Optional.of(orders.get(0));
+    }
+
+    // Hủy đơn VNPay chưa thanh toán và trả sản phẩm về giỏ hàng
+    @Transactional
+    public void cancelVnpayOrder(Long orderId, User user) {
+        Order order = findById(orderId);
+
+        // Nếu đơn đã không còn PENDING/UNPAID, bỏ qua (tránh double-cancel)
+        if (order.getStatus() != Order.OrderStatus.PENDING ||
+                order.getPaymentStatus() != Order.PaymentStatus.UNPAID) {
+            return;
+        }
+
+        // Hoàn lại tồn kho
+        order.getItems().forEach(item ->
+                productService.updateVariantStock(
+                        item.getVariant().getId(),
+                        item.getVariant().getStock() + item.getQuantity()
+                )
+        );
+
+        // Trả sản phẩm về giỏ hàng nếu có user đăng nhập
+        if (user != null) {
+            Cart cart = cartService.getOrCreateCartForUser(user);
+            order.getItems().forEach(item -> {
+                try {
+                    cartService.addItem(cart, item.getVariant().getId(), item.getQuantity());
+                } catch (Exception ignored) {
+                    // Bỏ qua nếu không thêm được vào giỏ
+                }
+            });
+        }
+
+        order.setStatus(Order.OrderStatus.CANCELLED);
+        order.setCancelledReason("Hủy đơn VNPay chưa thanh toán");
+        orderRepository.save(order);
+    }
+
+    // Hủy tự động các đơn VNPay quá 15 phút chưa thanh toán (gọi từ scheduler)
+    @Transactional
+    public void releaseExpiredVnpayOrders() {
+        LocalDateTime cutoffTime = LocalDateTime.now().minusMinutes(15);
+        List<Order> expired = orderRepository.findExpiredPendingVnpayOrders(
+                Order.PaymentMethod.VNPAY, Order.PaymentStatus.UNPAID, Order.OrderStatus.PENDING, cutoffTime
+        );
+        expired.forEach(order -> {
+            // Hoàn lại tồn kho
+            order.getItems().forEach(item ->
+                    productService.updateVariantStock(
+                            item.getVariant().getId(),
+                            item.getVariant().getStock() + item.getQuantity()
+                    )
+            );
+
+            // Trả về giỏ hàng nếu có user
+            if (order.getUser() != null) {
+                Cart cart = cartService.getOrCreateCartForUser(order.getUser());
+                order.getItems().forEach(item -> {
+                    try {
+                        cartService.addItem(cart, item.getVariant().getId(), item.getQuantity());
+                    } catch (Exception ignored) {}
+                });
+            }
+
+            order.setStatus(Order.OrderStatus.CANCELLED);
+            order.setCancelledReason("Tự động hủy sau 15 phút không thanh toán VNPay");
+            orderRepository.save(order);
+        });
+    }
+
+    @Transactional
+    public void updatePaymentStatus(Long orderId, Order.PaymentStatus status, String method) {
+        Order order = findById(orderId);
+        order.setPaymentStatus(status);
+        if (method != null) order.setPaymentMethod(Order.PaymentMethod.valueOf(method));
+        if (status == Order.PaymentStatus.PAID && order.getStatus() == Order.OrderStatus.PENDING) {
+            order.setStatus(Order.OrderStatus.CONFIRMED);
+        }
+        orderRepository.save(order);
     }
 
     private void validateStatusTransition(Order.OrderStatus current, Order.OrderStatus next) {

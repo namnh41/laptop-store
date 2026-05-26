@@ -268,9 +268,22 @@
         <div v-if="tab === 'serials'">
             <div class="card border-0 shadow-sm p-3 mb-3">
                 <div class="d-flex gap-2 flex-wrap justify-content-between align-items-center">
-                    <div class="d-flex gap-2 flex-wrap">
-                        <input v-model="sKeyword" class="form-control form-control-sm" style="width:200px"
-                            placeholder="Tìm serial..." @input="onSerialSearch">
+                    <div class="d-flex gap-2 flex-wrap align-items-center">
+                        <div class="input-group input-group-sm" style="width:230px">
+                            <input v-model="sKeyword" class="form-control" placeholder="Tìm serial..."
+                                @input="onSerialSearch">
+                            <button class="btn btn-outline-primary" type="button" title="Quét mã QR / Barcode"
+                                @click="showQrScanner = true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.2">
+                                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                                    <path d="M14 14h2v2m2 0h2v-2m0 4v2h-2m-4 0h2" />
+                                </svg>
+                            </button>
+                        </div>
+                        <QrScannerModal v-if="showQrScanner" @scanned="onQrScanned" @close="showQrScanner = false" />
                         <select v-model="sFilterLaptop" class="form-select form-select-sm" style="width:200px"
                             @change="onSerialLaptopChange">
                             <option value="">Tất cả sản phẩm</option>
@@ -292,7 +305,13 @@
                             </option>
                         </select>
                     </div>
-                    <button class="btn btn-sm btn-primary" @click="openImport">+ Nhập serial</button>
+                    <div class="d-flex gap-2">
+                        <button v-if="selectedSerialIds.length > 0" class="btn btn-sm btn-outline-secondary"
+                            @click="printQrForSelected">
+                            🖨️ In QR ({{ selectedSerialIds.length }})
+                        </button>
+                        <button class="btn btn-sm btn-primary" @click="openImport">+ Nhập serial</button>
+                    </div>
                 </div>
             </div>
 
@@ -319,7 +338,11 @@
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
+                                    <th style="width:36px">
+                                        <input type="checkbox" v-model="selectAllSerials" @change="onToggleSelectAll">
+                                    </th>
                                     <th>Serial Number</th>
+                                    <th style="width:52px">QR</th>
                                     <th>Sản phẩm</th>
                                     <th>Cấu hình</th>
                                     <th>Giá nhập</th>
@@ -331,7 +354,23 @@
                             </thead>
                             <tbody>
                                 <tr v-for="s in serials" :key="s.id">
+                                    <td>
+                                        <input type="checkbox" :checked="selectedSerialIds.includes(s.id)"
+                                            @change="toggleSerialSelect(s.id)">
+                                    </td>
                                     <td class="font-monospace fw-bold small">{{ s.serialNumber }}</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-secondary py-0 px-1"
+                                            style="font-size:0.7rem" title="Xem QR" @click="openQrModal(s)">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" stroke-width="2">
+                                                <rect x="3" y="3" width="7" height="7" rx="1" />
+                                                <rect x="14" y="3" width="7" height="7" rx="1" />
+                                                <rect x="3" y="14" width="7" height="7" rx="1" />
+                                                <path d="M14 14h2v2m2 0h2v-2m0 4v2h-2m-4 0h2" />
+                                            </svg>
+                                        </button>
+                                    </td>
                                     <td class="small">{{ s.laptopName }}</td>
                                     <td class="small text-muted">{{ s.variantSku }}</td>
                                     <td class="small">{{ formatPrice(s.importPrice) }}</td>
@@ -354,7 +393,7 @@
                                     </td>
                                 </tr>
                                 <tr v-if="serials.length === 0">
-                                    <td colspan="8" class="text-center text-muted py-4">Chưa có serial nào</td>
+                                    <td colspan="10" class="text-center text-muted py-4">Chưa có serial nào</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -576,6 +615,43 @@
         </div>
     </div>
 
+    <!-- ===== MODAL XEM QR ===== -->
+    <div v-if="showQrModal && qrModalSerial" class="modal d-block" style="background:rgba(0,0,0,0.6)"
+        @click.self="showQrModal = false">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
+            <div class="modal-content border-0 text-center p-4">
+                <button class="btn-close ms-auto mb-2" @click="showQrModal = false"></button>
+                <img v-if="qrModalUrl" :src="qrModalUrl" class="img-fluid mx-auto d-block" style="max-width:280px">
+                <div class="font-monospace fw-bold fs-5 mt-3">{{ qrModalSerial.serialNumber }}</div>
+                <div class="text-muted small mt-1">{{ qrModalSerial.laptopName }}</div>
+                <div class="text-muted small">{{ qrModalSerial.variantSku }}</div>
+                <button class="btn btn-sm btn-outline-secondary mt-3" @click="printSerials([qrModalSerial])">🖨️ In QR
+                    này</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL XÁC NHẬN IN QR SAU NHẬP ===== -->
+    <div v-if="showPrintConfirm" class="modal d-block" style="background:rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:400px">
+            <div class="modal-content border-0">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">✅ Nhập hàng thành công</h5>
+                </div>
+                <div class="modal-body">
+                    <p>Đã nhập <strong>{{ pendingPrintSerials.length }}</strong> serial. Bạn có muốn in mã QR không?</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="showPrintConfirm = false">Bỏ qua</button>
+                    <button class="btn btn-primary"
+                        @click="printSerials(pendingPrintSerials); showPrintConfirm = false">
+                        🖨️ In QR ngay
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== TOAST THÔNG BÁO ===== -->
     <div class="position-fixed bottom-0 end-0 p-3" style="z-index:9999">
         <div v-if="toast.show" class="toast show align-items-center border-0"
@@ -594,6 +670,8 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import api from '../../api/axios'
+import QrScannerModal from '../../components/QrScannerModal.vue'
+import QRCode from 'qrcode'
 
 // ===== CHUNG =====
 const tab = ref('products')
@@ -643,6 +721,13 @@ const variantForm = ref(defaultVariantForm())
 const serials = ref([])
 const loadingSerials = ref(false)
 const sKeyword = ref('')
+const showQrScanner = ref(false)
+
+function onQrScanned(text) {
+    showQrScanner.value = false
+    sKeyword.value = text.trim()
+    onSerialSearch()
+}
 const sFilterLaptop = ref('')
 const sFilterVariant = ref('')
 const sFilterVariants = ref([])
@@ -668,6 +753,15 @@ const showStatusModal = ref(false)
 const selectedSerial = ref(null)
 const savingStatus = ref(false)
 const statusForm = ref({ status: 'AVAILABLE', note: '' })
+
+// QR
+const selectedSerialIds = ref([])
+const selectAllSerials = ref(false)
+const showQrModal = ref(false)
+const qrModalSerial = ref(null)
+const qrModalUrl = ref('')
+const showPrintConfirm = ref(false)
+const pendingPrintSerials = ref([])
 
 const serialStatuses = [
     { value: 'AVAILABLE', label: 'Còn hàng', icon: '🟢' },
@@ -1169,11 +1263,19 @@ async function saveImport() {
         } else {
             if (data?.skipped?.length > 0)
                 importError.value = `Bỏ qua ${data.skipped.length} serial đã tồn tại: ${data.skipped.join(', ')}`
+            pendingPrintSerials.value = importForm.value.serialsText
+                .split('\n').map(s => s.trim()).filter(Boolean)
+                .filter(sn => !data?.skipped?.includes(sn))
+                .map(sn => ({
+                    serialNumber: sn,
+                    laptopName: allLaptops.value.find(l => l.id === importLaptopId.value)?.name || '',
+                    variantSku: importVariants.value.find(v => v.id === importForm.value.variantId)?.sku || ''
+                }))
             importForm.value.serialsText = ''
             await fetchSerials()
             await fetchSerialStatCount()
-            showToast('Đã nhập ' + importResult.value + ' serial thành công')
             showImport.value = false
+            showPrintConfirm.value = true
         }
     } catch (e) {
         importError.value = e.response?.data?.message || 'Lỗi nhập serial'
@@ -1219,5 +1321,74 @@ function formatPrice(p) {
 function formatDate(d) {
     if (!d) return '—'
     return new Date(d).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+// ===== QR =====
+async function genQrUrl(text, size = 220) {
+    return QRCode.toDataURL(text, { width: size, margin: 1 })
+}
+
+async function openQrModal(serial) {
+    qrModalSerial.value = serial
+    qrModalUrl.value = await genQrUrl(serial.serialNumber, 300)
+    showQrModal.value = true
+}
+
+function toggleSerialSelect(id) {
+    const idx = selectedSerialIds.value.indexOf(id)
+    if (idx === -1) selectedSerialIds.value.push(id)
+    else selectedSerialIds.value.splice(idx, 1)
+    selectAllSerials.value = serials.value.length > 0 &&
+        serials.value.every(s => selectedSerialIds.value.includes(s.id))
+}
+
+function onToggleSelectAll() {
+    if (selectAllSerials.value) {
+        selectedSerialIds.value = serials.value.map(s => s.id)
+    } else {
+        selectedSerialIds.value = []
+    }
+}
+
+async function printQrForSelected() {
+    const toPrint = serials.value.filter(s => selectedSerialIds.value.includes(s.id))
+    if (toPrint.length === 0) { showToast('Chưa chọn serial nào', 'error'); return }
+    await printSerials(toPrint)
+}
+
+async function printSerials(list) {
+    const items = await Promise.all(list.map(async s => ({
+        serialNumber: s.serialNumber,
+        qrUrl: await genQrUrl(s.serialNumber, 280)
+    })))
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+@page{size:80mm 100mm;margin:4mm}
+body{font-family:Arial,sans-serif}
+.page{display:flex;flex-direction:column;align-items:center;justify-content:center;
+      page-break-after:always;padding:4mm}
+.page:last-child{page-break-after:avoid}
+img{width:72mm;height:72mm;display:block}
+.sn{font-size:11pt;font-weight:bold;font-family:monospace;margin-top:3mm;
+    text-align:center;letter-spacing:1px}
+</style></head><body>
+${items.map(s => `<div class="page">
+<img src="${s.qrUrl}" alt="${s.serialNumber}">
+<div class="sn">${s.serialNumber}</div>
+</div>`).join('')}
+</body></html>`
+
+    const iframe = document.createElement('iframe')
+    iframe.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:0;height:0;border:none'
+    document.body.appendChild(iframe)
+    iframe.contentDocument.open()
+    iframe.contentDocument.write(html)
+    iframe.contentDocument.close()
+    setTimeout(() => {
+        iframe.contentWindow.focus()
+        iframe.contentWindow.print()
+        setTimeout(() => document.body.removeChild(iframe), 1000)
+    }, 400)
 }
 </script>

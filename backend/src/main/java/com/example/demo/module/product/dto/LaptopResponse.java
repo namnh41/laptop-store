@@ -26,5 +26,7 @@ public class LaptopResponse {
     private Integer variantCount;          // Số biến thể
     private Integer brandId;
     private Integer categoryId;
+    private BigDecimal avgRating;
+    private Integer reviewCount;
 }
 

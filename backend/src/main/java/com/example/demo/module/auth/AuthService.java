@@ -67,14 +67,18 @@ public class AuthService {
     public User loginWithGoogle(String googleId, String email, String fullName, String avatarUrl) {
         Optional<User> existingByGoogleId = userRepository.findByGoogleId(googleId);
         if (existingByGoogleId.isPresent()) {
-            return existingByGoogleId.get();
+            User user = existingByGoogleId.get();
+            user.setFullName(fullName);
+            if (avatarUrl != null) user.setAvatarUrl(avatarUrl);
+            return userRepository.save(user);
         }
 
         Optional<User> existingByEmail = userRepository.findByEmail(email);
         if (existingByEmail.isPresent()) {
             User user = existingByEmail.get();
             user.setGoogleId(googleId);
-            if (user.getAvatarUrl() == null) user.setAvatarUrl(avatarUrl);
+            user.setFullName(fullName);
+            if (avatarUrl != null) user.setAvatarUrl(avatarUrl);
             return userRepository.save(user);
         }
 

@@ -11,5 +11,6 @@ public class AuthResponse {
         public String fullName;
         public String avatarUrl;
         public String role;
+        public Boolean mustChangePassword;
     }
 }

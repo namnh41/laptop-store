@@ -32,6 +32,14 @@ export const useAuthStore = defineStore('auth', () => {
         return res.data
     }
 
+    // Đăng nhập Google
+    async function loginWithGoogle(googleId, email, fullName, avatarUrl) {
+        const res = await authApi.googleLogin({ googleId, email, fullName, avatarUrl })
+        setAuth(res.data.data)
+        await cartApi.mergeCart().catch(() => { })
+        return res.data
+    }
+
     // Đăng xuất
     async function logout() {
         const refreshToken = localStorage.getItem('refreshToken')
@@ -57,5 +65,5 @@ export const useAuthStore = defineStore('auth', () => {
         localStorage.removeItem('user')
     }
 
-    return { user, token, isLoggedIn, isAdmin, isStaff, isAdminOrStaff, register, login, logout }
+    return { user, token, isLoggedIn, isAdmin, isStaff, isAdminOrStaff, register, login, loginWithGoogle, logout }
 })

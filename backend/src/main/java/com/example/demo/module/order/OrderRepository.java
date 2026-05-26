@@ -17,6 +17,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Page<Order> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
+    Page<Order> findByUserIdAndStatusOrderByCreatedAtDesc(Long userId, Order.OrderStatus status, Pageable pageable);
+
     Page<Order> findByStatusOrderByCreatedAtDesc(Order.OrderStatus status, Pageable pageable);
 
     // Admin search: filter theo status + keyword (mã đơn, tên, SĐT)
@@ -37,6 +39,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     // Đếm theo trạng thái
     long countByStatus(Order.OrderStatus status);
 
+    long countByUserId(Long userId);
+
     // Lấy số thứ tự lớn nhất trong ngày (để tránh trùng sau restart)
     @Query("SELECT MAX(o.orderCode) FROM Order o WHERE o.orderCode LIKE :prefix")
     String findMaxOrderCodeByPrefix(@Param("prefix") String prefix);
@@ -48,4 +52,22 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     // Lấy các đơn DRAFT đã hết hạn (cho job release)
     @Query("SELECT o FROM Order o WHERE o.status = :status AND o.expiresAt <= :now")
     List<Order> findExpiredDrafts(@Param("status") Order.OrderStatus status, @Param("now") java.time.LocalDateTime now);
+
+    // Lấy đơn VNPay PENDING UNPAID của user (cho banner thông báo)
+    @Query("SELECT o FROM Order o WHERE o.user.id = :userId AND o.paymentMethod = :method AND o.paymentStatus = :paymentStatus AND o.status = :status ORDER BY o.createdAt DESC")
+    List<Order> findPendingVnpayByUserId(
+            @Param("userId") Long userId,
+            @Param("method") Order.PaymentMethod method,
+            @Param("paymentStatus") Order.PaymentStatus paymentStatus,
+            @Param("status") Order.OrderStatus status
+    );
+
+    // Lấy tất cả đơn VNPay PENDING UNPAID tạo trước cutoffTime (cho scheduler hủy tự động)
+    @Query("SELECT o FROM Order o WHERE o.paymentMethod = :method AND o.paymentStatus = :paymentStatus AND o.status = :status AND o.createdAt <= :cutoffTime")
+    List<Order> findExpiredPendingVnpayOrders(
+            @Param("method") Order.PaymentMethod method,
+            @Param("paymentStatus") Order.PaymentStatus paymentStatus,
+            @Param("status") Order.OrderStatus status,
+            @Param("cutoffTime") java.time.LocalDateTime cutoffTime
+    );
 }

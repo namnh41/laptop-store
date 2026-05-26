@@ -49,5 +49,22 @@ export const useCartStore = defineStore('cart', () => {
         cart.value = { items: [], total: 0, totalItems: 0 }
     }
 
-    return { cart, loading, totalItems, totalPrice, fetchCart, addToCart, updateQuantity, removeItem, clearCart }
+    // ==================== MUA NGAY ====================
+    const buyNowItem = ref(null) // { variantId, laptopName, variantInfo, unitPrice, quantity, subtotal, thumbnail }
+
+    function setBuyNow(item) { buyNowItem.value = item }
+    function clearBuyNow() { buyNowItem.value = null }
+
+    // ==================== CHỌN SẢN PHẨM THANH TOÁN ====================
+    const selectedVariantIds = ref([]) // variantId[] - những item được chọn để checkout
+
+    function setSelectedForCheckout(ids) { selectedVariantIds.value = [...ids] }
+    function clearSelectedForCheckout() { selectedVariantIds.value = [] }
+
+    return {
+        cart, loading, totalItems, totalPrice,
+        fetchCart, addToCart, updateQuantity, removeItem, clearCart,
+        buyNowItem, setBuyNow, clearBuyNow,
+        selectedVariantIds, setSelectedForCheckout, clearSelectedForCheckout,
+    }
 })

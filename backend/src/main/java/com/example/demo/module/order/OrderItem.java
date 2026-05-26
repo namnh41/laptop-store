@@ -42,4 +42,10 @@ public class OrderItem {
 
     @Column(length = 100)
     private String serialNumber;   // Lưu lại để tra cứu bảo hành
+
+    @Column(name = "warranty_months", nullable = false)
+    private Integer warrantyMonths = 6; // 6 = miễn phí, 12 = +5%, 24 = +10%
+
+    @Column(name = "warranty_fee", nullable = false)
+    private java.math.BigDecimal warrantyFee = java.math.BigDecimal.ZERO;
 }

@@ -188,13 +188,19 @@
                                         <div class="d-flex align-items-center gap-2">
                                             <img :src="item.thumbnail || 'https://placehold.co/40x30'"
                                                 style="width:40px;height:30px;object-fit:cover" class="rounded">
-                                            <span class="small fw-bold">{{ item.laptopName }}</span>
+                                            <div>
+                                                <span class="small fw-bold">{{ item.laptopName }}</span>
+                                                <div class="text-muted" style="font-size:0.72rem">
+                                                    🛡️ BH {{ item.warrantyMonths || 6 }} tháng
+                                                    <span v-if="item.warrantyFee > 0" class="text-primary">(+{{ formatPrice(item.warrantyFee) }})</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </td>
                                     <td class="small text-muted">{{ item.variantInfo }}</td>
                                     <td class="small">{{ formatPrice(item.price) }}</td>
                                     <td class="small">{{ item.quantity }}</td>
-                                    <td class="small fw-bold">{{ formatPrice(item.price * item.quantity) }}</td>
+                                    <td class="small fw-bold">{{ formatPrice(item.subtotal || item.price * item.quantity) }}</td>
                                 </tr>
                             </tbody>
                         </table>

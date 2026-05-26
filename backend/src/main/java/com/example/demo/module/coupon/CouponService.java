@@ -50,6 +50,14 @@ public class CouponService {
 
         validateCouponBase(coupon, orderAmount);
 
+        // Kiểm tra mỗi user chỉ dùng mỗi mã 1 lần
+        if (userId != null) {
+            User user = userRepository.findById(userId).orElse(null);
+            if (user != null && userCouponRepository.existsByUserAndCouponAndIsUsed(user, coupon, true)) {
+                throw new RuntimeException("Bạn đã sử dụng mã giảm giá này rồi");
+            }
+        }
+
         String type = coupon.getCouponType() != null ? coupon.getCouponType() : "GENERAL";
 
         switch (type) {
@@ -57,7 +65,6 @@ public class CouponService {
             case "BIRTHDAY" -> validateBirthday(coupon, userId);
             case "BRAND" -> validateBrand(coupon, brandIds);
             case "CATEGORY" -> validateCategory(coupon, categoryIds);
-            // GENERAL: không cần validate thêm
         }
 
         return calcDiscount(coupon, orderAmount);
@@ -97,11 +104,15 @@ public class CouponService {
         }
     }
 
-    // Lấy mã của user (để hiện trong trang tài khoản)
-    public List<UserCoupon> getUserCoupons(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User không tồn tại"));
-        return userCouponRepository.findByUserAndIsUsedFalse(user);
+    // Lấy tất cả mã còn dùng được, lọc ra những mã user đã dùng rồi
+    public List<Coupon> getUsableCoupons(Long userId) {
+        List<Coupon> all = couponRepository.findAllUsable(java.time.LocalDateTime.now());
+        if (userId == null) return all;
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) return all;
+        return all.stream()
+                .filter(c -> !userCouponRepository.existsByUserAndCouponAndIsUsed(user, c, true))
+                .collect(java.util.stream.Collectors.toList());
     }
 
     @Transactional
@@ -109,6 +120,29 @@ public class CouponService {
         couponRepository.findByCode(code.toUpperCase()).ifPresent(c -> {
             c.setUsedCount(c.getUsedCount() + 1);
             couponRepository.save(c);
+        });
+    }
+
+    // Ghi nhận user đã dùng mã (tăng usedCount + lưu UserCoupon isUsed=true)
+    @Transactional
+    public void recordUsage(String code, Long userId) {
+        couponRepository.findByCode(code.toUpperCase()).ifPresent(coupon -> {
+            coupon.setUsedCount(coupon.getUsedCount() + 1);
+            couponRepository.save(coupon);
+            if (userId != null) {
+                userRepository.findById(userId).ifPresent(user -> {
+                    UserCoupon uc = userCouponRepository.findByUserAndCoupon(user, coupon)
+                            .orElseGet(() -> {
+                                UserCoupon n = new UserCoupon();
+                                n.setUser(user);
+                                n.setCoupon(coupon);
+                                return n;
+                            });
+                    uc.setIsUsed(true);
+                    uc.setUsedAt(java.time.LocalDateTime.now());
+                    userCouponRepository.save(uc);
+                });
+            }
         });
     }
 

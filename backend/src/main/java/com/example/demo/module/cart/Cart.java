@@ -18,9 +18,13 @@ public class Cart {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Null nếu là guest
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
+
+    @Column(name = "session_id")
+    private String sessionId;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

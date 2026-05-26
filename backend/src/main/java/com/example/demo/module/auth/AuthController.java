@@ -4,10 +4,12 @@ import com.example.demo.common.ApiResponse;
 import com.example.demo.module.auth.dto.*;
 import com.example.demo.module.auth.dto.RegisterRequest;
 import com.example.demo.module.user.User;
+import com.example.demo.module.user.UserRepository;
 import com.example.demo.security.JwtService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,6 +19,8 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtService jwtService;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
     // POST /auth/register
     @PostMapping("/register")
@@ -81,11 +85,12 @@ public class AuthController {
         authService.createRefreshToken(user, refreshToken, 30); // 30 ngày
 
         AuthResponse.UserInfo userInfo = new AuthResponse.UserInfo();
-        userInfo.id        = user.getId();
-        userInfo.email     = user.getEmail();
-        userInfo.fullName  = user.getFullName();
-        userInfo.avatarUrl = user.getAvatarUrl();
-        userInfo.role      = user.getRole().getName().name();
+        userInfo.id                 = user.getId();
+        userInfo.email              = user.getEmail();
+        userInfo.fullName           = user.getFullName();
+        userInfo.avatarUrl          = user.getAvatarUrl();
+        userInfo.role               = user.getRole().getName().name();
+        userInfo.mustChangePassword = user.getMustChangePassword();
 
         AuthResponse response = new AuthResponse();
         response.accessToken  = accessToken;
@@ -93,4 +98,5 @@ public class AuthController {
         response.user         = userInfo;
         return response;
     }
+
 }

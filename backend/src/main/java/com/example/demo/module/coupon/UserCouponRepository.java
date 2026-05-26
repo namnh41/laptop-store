@@ -15,4 +15,6 @@ public interface UserCouponRepository extends JpaRepository<UserCoupon, Long> {
     List<UserCoupon> findByUserAndIsUsedFalse(User user);
 
     boolean existsByUserAndCoupon(User user, Coupon coupon);
+
+    boolean existsByUserAndCouponAndIsUsed(User user, Coupon coupon, boolean isUsed);
 }

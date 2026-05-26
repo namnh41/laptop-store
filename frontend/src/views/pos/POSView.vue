@@ -42,7 +42,19 @@
                     <input ref="searchInput" v-model="searchQuery" class="pos-search-input"
                         placeholder="Tìm laptop theo tên, SKU hoặc serial number..." @input="onSearch">
                     <button v-if="searchQuery" class="pos-search-clear" @click="clearSearch">✕</button>
+                    <button class="pos-scan-btn" @click="showQrScanner = true" title="Quét mã QR / Barcode">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                            <rect x="3" y="14" width="7" height="7" rx="1"/>
+                            <path d="M14 14h2v2m2 0h2v-2m0 4v2h-2m-4 0h2"/>
+                        </svg>
+                        Quét QR
+                    </button>
                 </div>
+
+                <QrScannerModal v-if="showQrScanner"
+                    @scanned="onQrScanned"
+                    @close="showQrScanner = false" />
 
                 <div v-if="serialError" class="pos-serial-error">
                     ⚠️ {{ serialError }}
@@ -92,7 +104,7 @@
                             <span class="pos-customer-name">{{ selectedCustomer.fullName }}</span>
                             <span class="pos-customer-phone">{{ selectedCustomer.phone }}</span>
                             <span v-if="selectedCustomer.email" class="pos-customer-email">{{ selectedCustomer.email
-                                }}</span>
+                            }}</span>
                         </div>
                         <button class="pos-btn-icon" @click="clearCustomer">✕</button>
                     </div>
@@ -130,7 +142,7 @@
                                     class="pos-customer-create" @mousedown="openCustomerModal">
                                     <span>➕ Tạo khách hàng mới</span>
                                     <span v-if="customerPhone" class="pos-customer-create-hint">{{ customerPhone
-                                        }}</span>
+                                    }}</span>
                                 </div>
                             </div>
                         </div>
@@ -149,9 +161,23 @@
                                 <div class="pos-cart-item-name">{{ item.name }}</div>
                                 <div class="pos-cart-item-variant">{{ item.variantInfo }}</div>
                                 <span class="pos-serial-tag">SN: {{ item.serialNumber }}</span>
+                                <div class="pos-warranty-row">
+                                    <span class="pos-warranty-label">🛡️ BH:</span>
+                                    <button v-for="m in [6,12,24]" :key="m"
+                                        class="pos-warranty-btn"
+                                        :class="{ active: item.warrantyMonths === m }"
+                                        @click="item.warrantyMonths = m; recalcWarranty()">
+                                        {{ m }}T{{ m === 6 ? '' : m === 12 ? ' +5%' : ' +10%' }}
+                                    </button>
+                                </div>
                             </div>
                             <div class="pos-cart-item-right">
-                                <div class="pos-cart-item-price">{{ formatPrice(item.price) }}</div>
+                                <div class="pos-cart-item-price">
+                                    {{ formatPrice(itemTotalWithWarranty(item)) }}
+                                    <span v-if="item.warrantyMonths > 6" class="pos-warranty-fee">
+                                        (bh: +{{ formatPrice(warrantyFeeForItem(item)) }})
+                                    </span>
+                                </div>
                                 <button class="pos-btn-icon pos-remove" @click="removeItem(idx)">🗑</button>
                             </div>
                         </div>
@@ -163,7 +189,7 @@
                     <div class="pos-section-title">🎟 Mã giảm giá</div>
                     <div v-if="appliedCoupon" class="pos-coupon-applied">
                         <span>✓ <strong>{{ appliedCoupon.code }}</strong> — giảm {{ formatPrice(appliedCoupon.discount)
-                            }}</span>
+                        }}</span>
                         <button class="pos-btn-icon" @click="removeCoupon">✕</button>
                     </div>
                     <div v-else class="pos-coupon-row">
@@ -196,6 +222,33 @@
                         <span>TỔNG CỘNG</span>
                         <span class="pos-total-amount">{{ formatPrice(finalAmount) }}</span>
                     </div>
+
+                    <!-- Tiền khách đưa -->
+                    <div v-if="cart.length > 0" class="pos-cash-section">
+                        <div class="pos-cash-row">
+                            <label class="pos-cash-label">Tiền khách đưa</label>
+                            <input :value="cashGivenDisplay" type="text" class="pos-cash-input" placeholder="0 ₫"
+                                @input="onCashInput" @focus="$event.target.select()">
+                        </div>
+                        <!-- Gợi ý mệnh giá -->
+                        <div class="pos-cash-presets">
+                            <button v-for="p in cashPresets" :key="p" class="pos-cash-preset"
+                                :class="{ active: cashGiven === p }" @click="cashGiven = p">
+                                {{ formatPriceShort(p) }}
+                            </button>
+                        </div>
+                        <!-- Tiền thừa/thiếu -->
+                        <div v-if="cashGiven > 0">
+                            <div v-if="cashGiven >= finalAmount" class="pos-cash-result pos-cash-change">
+                                <span>Tiền thừa</span>
+                                <span class="pos-cash-amount">{{ formatPrice(cashGiven - finalAmount) }}</span>
+                            </div>
+                            <div v-else class="pos-cash-result pos-cash-short">
+                                <span>Tiền thiếu</span>
+                                <span class="pos-cash-amount">{{ formatPrice(finalAmount - cashGiven) }}</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Thanh toán -->
@@ -203,11 +256,65 @@
                     <div class="pos-section-title">💳 Phương thức thanh toán</div>
                     <div class="pos-payment-methods">
                         <button v-for="m in paymentMethods" :key="m.value" class="pos-payment-btn"
-                            :class="{ active: paymentMethod === m.value }" @click="paymentMethod = m.value">
+                            :class="{ active: paymentMethod === m.value }" @click="selectPaymentMethod(m.value)">
                             <span class="pos-payment-icon">{{ m.icon }}</span>
                             <span>{{ m.label }}</span>
                         </button>
                     </div>
+
+                    <!-- VNPay: tạo link thanh toán -->
+                    <div v-if="paymentMethod === 'VNPAY' && cart.length > 0" class="pos-vnpay-wrap">
+                        <p class="pos-vnpay-desc">Tạo link thanh toán VNPay rồi gửi cho khách hoặc mở trực tiếp</p>
+                        <button class="pos-vnpay-btn" :disabled="generatingVnpay" @click="createVnpayLink">
+                            <span v-if="generatingVnpay">Đang tạo...</span>
+                            <span v-else>💳 Tạo link thanh toán VNPay</span>
+                        </button>
+                        <div v-if="vnpayUrl" class="pos-vnpay-link-wrap">
+                            <a :href="vnpayUrl" target="_blank" class="pos-vnpay-open">
+                                🔗 Mở trang thanh toán
+                            </a>
+                            <button class="pos-vnpay-copy" @click="copyVnpayUrl">
+                                {{ copied ? '✓ Đã copy' : '📋 Copy link' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- VietQR cho BANK_TRANSFER -->
+                    <div v-if="paymentMethod === 'BANK_TRANSFER' && cart.length > 0" class="pos-qr-wrap mt-2">
+                        <img :src="vietQRUrl(finalAmount, 'Thanh toan BRIX')" alt="VietQR" class="pos-qr-img">
+                        <div class="pos-qr-info">
+                            <div class="pos-qr-bank">{{ BANK_ID }}</div>
+                            <div class="pos-qr-account">{{ BANK_ACCOUNT }}</div>
+                            <div class="pos-qr-name">{{ ACCOUNT_NAME }}</div>
+                            <div class="pos-qr-amount">{{ formatPrice(finalAmount) }}</div>
+                        </div>
+                    </div>
+
+                    <!-- Thanh toán kết hợp: tiền mặt + chuyển khoản -->
+                    <div v-if="paymentMethod === 'SPLIT'" class="pos-split-payment">
+                        <div class="pos-split-row">
+                            <label>💵 Tiền mặt</label>
+                            <input :value="splitCashDisplay" type="text" class="pos-input pos-split-input"
+                                placeholder="0 ₫" @input="onSplitCashInput" @focus="$event.target.select()">
+                        </div>
+                        <div class="pos-split-row pos-split-transfer">
+                            <label>🏦 Chuyển khoản</label>
+                            <span class="pos-split-amount">{{ formatPrice(splitTransfer) }}</span>
+                        </div>
+                        <div v-if="splitTransfer > 0" class="pos-qr-wrap">
+                            <img :src="vietQRUrl(splitTransfer, 'Thanh toan ' + (currentTab.value.orderCode || 'BRIX'))"
+                                alt="VietQR" class="pos-qr-img">
+                            <div class="pos-qr-info">
+                                <div class="pos-qr-bank">{{ BANK_ID }}</div>
+                                <div class="pos-qr-account">{{ BANK_ACCOUNT }}</div>
+                                <div class="pos-qr-name">{{ ACCOUNT_NAME }}</div>
+                                <div class="pos-qr-amount">{{ formatPrice(splitTransfer) }}</div>
+                            </div>
+                        </div>
+
+                    </div>
+
+
                 </div>
 
 
@@ -253,7 +360,7 @@
                                                 formatPrice(v.salePrice) }}</span>
                                             <span
                                                 :class="v.salePrice ? 'pos-variant-price-old' : 'pos-variant-price'">{{
-                                                formatPrice(v.price) }}</span>
+                                                    formatPrice(v.price) }}</span>
                                         </div>
                                         <span :class="v.stock > 0 ? 'pos-stock-ok' : 'pos-stock-empty'">
                                             {{ v.stock > 0 ? v.stock + ' chiếc' : 'Hết hàng' }}
@@ -350,11 +457,11 @@
                             <div>Mã đơn: <strong>#{{ lastOrder.orderCode }}</strong></div>
                             <div>Ngày: {{ formatDate(new Date()) }}</div>
                             <div v-if="lastOrder.customerName !== 'Khách vãng lai'">Khách: <strong>{{
-                                    lastOrder.customerName }}</strong></div>
+                                lastOrder.customerName }}</strong></div>
                             <div v-if="lastOrder.customerPhone">SĐT: {{ lastOrder.customerPhone }}</div>
                             <div>Thanh toán: {{ lastOrder.paymentMethod }}</div>
                             <div v-if="lastOrder.staffName">Nhân viên: <strong>{{ lastOrder.staffName }}</strong></div>
-                            <div>Giờ bán: {{ formatDateTime(new Date()) }}</div>
+                            <div>Giờ bán: {{ formatDateTime(lastOrder.createdAt) }}</div>
                         </div>
                         <div class="pos-receipt-divider"></div>
                         <div v-for="item in lastOrder.items" :key="item.id" class="pos-receipt-item">
@@ -364,19 +471,22 @@
                             <div class="pos-receipt-item-price">
                                 <span>x{{ item.quantity }}</span>
                                 <span><strong>{{ formatPrice((item.price || item.unitPrice || 0) * item.quantity)
-                                        }}</strong></span>
+                                }}</strong></span>
+                            </div>
+                            <div class="pos-receipt-serial-line">🛡️ BH: {{ item.warrantyMonths || 6 }} tháng
+                                <span v-if="item.warrantyFee > 0"> (+{{ formatPrice(item.warrantyFee) }})</span>
                             </div>
                             <div v-if="receiptItemDiscount(item) > 0" class="pos-receipt-discount-row">
-                                <span>↳ Giảm giá</span>
+                                <span>↳ Giảm giá ({{ lastOrder.couponCode }})</span>
                                 <span>-{{ formatPrice(receiptItemDiscount(item)) }}</span>
                             </div>
                         </div>
-                        <div class="pos-receipt-divider"></div>
+                        <!-- <div class="pos-receipt-divider"></div> -->
                         <!-- Mã giảm giá toàn đơn - ẩn, đã chia vào từng máy -->
-                        <div v-if="lastOrder.discountAmount > 0" class="pos-receipt-row pos-receipt-discount">
+                        <!-- <div v-if="lastOrder.discountAmount > 0" class="pos-receipt-row pos-receipt-discount">
                             <span>🎟 Mã {{ lastOrder.couponCode }}</span>
                             <span>-{{ formatPrice(lastOrder.discountAmount) }}</span>
-                        </div>
+                        </div> -->
                         <div class="pos-receipt-total">
                             <span>TỔNG CỘNG</span>
                             <span>{{ formatPrice(lastOrder.finalAmount || lastOrder.total) }}</span>
@@ -396,12 +506,14 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import api from '../../api/axios'
 import { useAuthStore } from '../../stores/authStore'
+import QrScannerModal from '../../components/QrScannerModal.vue'
 
 const authStore = useAuthStore()
 const searchInput = ref(null)
 const searchQuery = ref('')
 const products = ref([])
 const searching = ref(false)
+const showQrScanner = ref(false)
 
 // ===== MULTI-TAB =====
 const MAX_TABS = 10
@@ -437,6 +549,19 @@ const customerPhone = computed({ get: () => currentTab.value.customerPhone, set:
 
 const processing = ref(false)
 const applyingCoupon = ref(false)
+const cashGiven = ref(0)
+
+const cashGivenDisplay = computed(() =>
+    cashGiven.value > 0
+        ? new Intl.NumberFormat('vi-VN').format(cashGiven.value)
+        : ''
+)
+
+function onCashInput(e) {
+    const raw = e.target.value.replace(/[^0-9]/g, '')
+    cashGiven.value = raw ? parseInt(raw) : 0
+}
+
 
 const customerSuggestions = ref([])
 const customerSearching = ref(false)
@@ -477,6 +602,8 @@ async function closeTab(idx) {
 
 function switchTab(idx) {
     activeTabIdx.value = idx
+    cashGiven.value = 0
+    vnpayUrl.value = ''
     clearSearch()
     nextTick(() => searchInput.value?.focus())
 }
@@ -499,17 +626,102 @@ const showHolds = ref(false) // giữ cho modal holds cũ nếu cần
 const currentTime = ref('')
 
 const paymentMethods = [
-    { value: 'COD', label: 'Tiền mặt', icon: '💵' },
+    { value: 'CASH', label: 'Tiền mặt', icon: '💵' },
     { value: 'BANK_TRANSFER', label: 'Chuyển khoản', icon: '🏦' },
+    { value: 'SPLIT', label: 'Kết hợp', icon: '💰' },
     { value: 'VNPAY', label: 'VNPay', icon: '💳' },
     { value: 'MOMO', label: 'MoMo', icon: '📱' },
 ]
+
+// ===== VIETQR CONFIG — sửa theo tài khoản thực tế =====
+const BANK_ID = 'Techcombank'           // Mã ngân hàng: MB, VCB, TCB, ACB, BIDV...
+const BANK_ACCOUNT = '19038306994016'    // Số tài khoản
+const ACCOUNT_NAME = 'Nguyễn Hải Nam'  // Tên chủ tài khoản
+
+async function createVnpayLink() {
+    if (cart.value.length === 0) return
+    generatingVnpay.value = true
+    vnpayUrl.value = ''
+    try {
+        // Tạo đơn nháp trước để có orderId
+        const orderRes = await api.post('/orders/pos', buildPayload())
+        const order = orderRes.data.data
+        // Gọi VNPay tạo link
+        const res = await api.post('/payment/vnpay/create', { orderId: order.id })
+        vnpayUrl.value = res.data.data.paymentUrl
+        // Mở tab mới
+        window.open(vnpayUrl.value, '_blank')
+    } catch (e) {
+        alert(e.response?.data?.message || 'Lỗi tạo link VNPay')
+    } finally { generatingVnpay.value = false }
+}
+
+async function copyVnpayUrl() {
+    try {
+        await navigator.clipboard.writeText(vnpayUrl.value)
+        copied.value = true
+        setTimeout(() => copied.value = false, 2000)
+    } catch (e) { alert('Không thể copy') }
+}
+
+function vietQRUrl(amount, note = '') {
+    const addInfo = encodeURIComponent(note || 'Thanh toan BRIX')
+    return 'https://img.vietqr.io/image/' + BANK_ID + '-' + BANK_ACCOUNT +
+        '-compact2.png?amount=' + Math.round(amount) +
+        '&addInfo=' + addInfo +
+        '&accountName=' + encodeURIComponent(ACCOUNT_NAME)
+}
+
+const generatingVnpay = ref(false)
+const vnpayUrl = ref('')
+const copied = ref(false)
+const splitCash = ref(0)
+const splitCashDisplay = computed(() =>
+    splitCash.value > 0 ? new Intl.NumberFormat('vi-VN').format(splitCash.value) : ''
+)
+const splitTransfer = computed(() =>
+    Math.max(0, finalAmount.value - splitCash.value)
+)
+
+function onSplitCashInput(e) {
+    const raw = e.target.value.replace(/[^0-9]/g, '')
+    splitCash.value = raw ? parseInt(raw) : 0
+}
+
+function selectPaymentMethod(method) {
+    currentTab.value.paymentMethod = method
+    splitCash.value = 0
+}
+
+
 
 let searchTimer = null
 let customerTimer = null
 let clockTimer = null
 
-const subtotal = computed(() => currentTab.value.cart.reduce((sum, i) => sum + i.price, 0))
+function warrantyFeeForItem(item) {
+    if (item.warrantyMonths === 12) return item.price * 0.05
+    if (item.warrantyMonths === 24) return item.price * 0.10
+    return 0
+}
+function itemTotalWithWarranty(item) { return item.price + warrantyFeeForItem(item) }
+function recalcWarranty() { /* reactivity triggers re-render automatically */ }
+
+const subtotal = computed(() => currentTab.value.cart.reduce((sum, i) => sum + itemTotalWithWarranty(i), 0))
+
+const cashPresets = computed(() => {
+    const amt = finalAmount.value
+    if (amt <= 0) return []
+    const round = (v) => Math.ceil(v / 10000) * 10000
+    const presets = new Set([
+        round(amt),
+        round(amt / 1000) * 1000 + (amt % 1000 > 0 ? 1000 : 0),
+        50000 * Math.ceil(amt / 50000),
+        100000 * Math.ceil(amt / 100000),
+        500000 * Math.ceil(amt / 500000),
+    ])
+    return [...presets].filter(p => p >= amt).sort((a, b) => a - b).slice(0, 4)
+})
 const finalAmount = computed(() => Math.max(0, subtotal.value - (currentTab.value.appliedCoupon?.discount || 0)))
 
 // Kiểm tra item có được giảm giá bởi coupon không
@@ -559,7 +771,25 @@ watch(tabs, (val) => {
     } catch (e) { console.warn('localStorage save failed', e) }
 }, { deep: true })
 
+// Keyboard shortcuts
+function handleKeydown(e) {
+    // ESC đóng modal
+    if (e.key === 'Escape') {
+        if (showReceipt.value) { return } // Không đóng receipt bằng ESC
+        if (showVariantPicker.value) { showVariantPicker.value = false; return }
+        if (showCustomerModal.value) { showCustomerModal.value = false; return }
+    }
+    // ENTER thêm vào giỏ khi đang chọn serial
+    if (e.key === 'Enter' && showVariantPicker.value) {
+        if (selectedVariant.value && selectedSerial.value) {
+            e.preventDefault()
+            addToCart()
+        }
+    }
+}
+
 onMounted(() => {
+    window.addEventListener('keydown', handleKeydown)
     // Restore tabs từ localStorage
     try {
         const saved = localStorage.getItem('pos_tabs')
@@ -579,7 +809,10 @@ onMounted(() => {
     updateClock()
     clockTimer = setInterval(updateClock, 1000)
 })
-onUnmounted(() => clearInterval(clockTimer))
+onUnmounted(() => {
+    clearInterval(clockTimer)
+    window.removeEventListener('keydown', handleKeydown)
+})
 
 function updateClock() {
     currentTime.value = new Date().toLocaleString('vi-VN', {
@@ -667,6 +900,12 @@ function clearSearch() {
     nextTick(() => searchInput.value?.focus())
 }
 
+function onQrScanned(text) {
+    showQrScanner.value = false
+    searchQuery.value = text
+    doSearch()
+}
+
 // ===== VARIANT + SERIAL =====
 async function openVariantPicker(product, autoSerial = null) {
     pickerProduct.value = product
@@ -745,6 +984,7 @@ async function addToCart() {
         thumbnail: pickerProduct.value.thumbnail,
         brandId: pickerProduct.value.brandId || null,
         categoryId: pickerProduct.value.categoryId || null,
+        warrantyMonths: 6,
     })
     showVariantPicker.value = false
     serialFoundResult.value = null
@@ -899,11 +1139,12 @@ async function saveCustomer() {
 function buildPayload() {
     const tab = currentTab.value
     return {
-        items: tab.cart.map(i => ({ variantId: i.variantId, serialId: i.serialId, quantity: 1 })),
+        items: tab.cart.map(i => ({ variantId: i.variantId, serialId: i.serialId, quantity: 1, warrantyMonths: i.warrantyMonths || 6 })),
         customerId: tab.selectedCustomer?.id || null,
         customerName: tab.selectedCustomer?.fullName || 'Khách vãng lai',
         customerPhone: tab.selectedCustomer?.phone || tab.customerPhone || '',
-        paymentMethod: tab.paymentMethod,
+        paymentMethod: tab.paymentMethod === 'SPLIT' ? 'BANK_TRANSFER' : tab.paymentMethod,
+        cashAmount: tab.paymentMethod === 'SPLIT' ? splitCash.value : null,
         couponCode: tab.appliedCoupon?.code || null,
         channel: 'POS',
     }
@@ -920,6 +1161,19 @@ function validatePhone() {
 async function checkout() {
     if (cart.value.length === 0) return
     if (!validatePhone()) return
+
+    // Validate tiền mặt
+    if (paymentMethod.value === 'CASH') {
+        if (!cashGiven.value || cashGiven.value <= 0) {
+            alert('Vui lòng nhập số tiền khách đưa!')
+            return
+        }
+        if (cashGiven.value < finalAmount.value) {
+            alert('Tiền khách đưa chưa đủ! Còn thiếu ' + formatPrice(finalAmount.value - cashGiven.value))
+            return
+        }
+    }
+
     processing.value = true
     try {
         const res = await api.post('/orders/pos', buildPayload())
@@ -978,6 +1232,9 @@ async function newTransaction() {
     Object.assign(tab, createEmptyTab())
     lastOrder.value = null
     showReceipt.value = false
+    cashGiven.value = 0
+    splitCash.value = 0
+    vnpayUrl.value = ''
     searchQuery.value = ''
     products.value = []
     serialError.value = ''
@@ -1021,6 +1278,12 @@ function formatExpiry(expiresAt) {
 function isExpiringSoon(hold) {
     if (!hold.expiresAt) return false
     return (new Date(hold.expiresAt) - new Date()) < 2 * 60 * 1000 // < 2 phút
+}
+
+function formatPriceShort(p) {
+    if (p >= 1000000) return (p / 1000000).toFixed(p % 1000000 === 0 ? 0 : 1) + 'tr'
+    if (p >= 1000) return (p / 1000).toFixed(0) + 'k'
+    return p.toString()
 }
 
 function formatPrice(p) {
@@ -1264,6 +1527,26 @@ function formatDate(d) {
 
 .pos-search-clear:hover {
     color: #e74c3c;
+}
+
+.pos-scan-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: #3b82f6;
+    color: white;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background .15s;
+}
+
+.pos-scan-btn:hover {
+    background: #2563eb;
 }
 
 .pos-serial-error {
@@ -1627,6 +1910,43 @@ function formatDate(d) {
     padding: 1px 6px;
     border-radius: 3px;
     display: inline-block;
+    margin-top: 2px;
+}
+
+.pos-warranty-row {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 4px;
+    flex-wrap: wrap;
+}
+
+.pos-warranty-label {
+    font-size: 10px;
+    color: #64748b;
+}
+
+.pos-warranty-btn {
+    font-size: 9px;
+    padding: 2px 5px;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    background: #f8fafc;
+    cursor: pointer;
+    color: #475569;
+    line-height: 1.2;
+}
+
+.pos-warranty-btn.active {
+    background: #3b82f6;
+    border-color: #2563eb;
+    color: white;
+}
+
+.pos-warranty-fee {
+    font-size: 10px;
+    color: #2563eb;
+    display: block;
     margin-top: 2px;
 }
 
@@ -2182,6 +2502,257 @@ function formatDate(d) {
     to {
         transform: rotate(360deg);
     }
+}
+
+.pos-vnpay-wrap {
+    margin-top: 10px;
+    padding: 10px;
+    background: #f0f6ff;
+    border-radius: 8px;
+    border: 1px solid #bfdbfe;
+}
+
+.pos-vnpay-desc {
+    font-size: 11px;
+    color: #64748b;
+    margin-bottom: 8px;
+}
+
+.pos-vnpay-btn {
+    width: 100%;
+    padding: 10px;
+    background: #e74c3c;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pos-vnpay-btn:hover:not(:disabled) {
+    background: #c0392b;
+}
+
+.pos-vnpay-btn:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+}
+
+.pos-vnpay-link-wrap {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.pos-vnpay-open {
+    flex: 1;
+    padding: 8px;
+    background: #16a34a;
+    color: white;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+}
+
+.pos-vnpay-open:hover {
+    background: #15803d;
+    color: white;
+}
+
+.pos-vnpay-copy {
+    padding: 8px 12px;
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #475569;
+}
+
+.pos-vnpay-copy:hover {
+    background: #f1f5f9;
+}
+
+.pos-qr-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    margin-top: 8px;
+}
+
+.pos-qr-img {
+    width: 90px;
+    height: 90px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.pos-qr-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.pos-qr-bank {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1e293b;
+    letter-spacing: 1px;
+}
+
+.pos-qr-account {
+    font-size: 12px;
+    font-family: monospace;
+    color: #64748b;
+}
+
+.pos-qr-name {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.pos-qr-amount {
+    font-size: 15px;
+    font-weight: 700;
+    color: #e74c3c;
+    margin-top: 4px;
+}
+
+.pos-split-payment {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.pos-split-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.pos-split-row label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    width: 100px;
+    flex-shrink: 0;
+}
+
+.pos-split-input {
+    text-align: right;
+    font-weight: 700;
+}
+
+.pos-split-transfer {
+    background: #f0fdf4;
+    padding: 8px 10px;
+    border-radius: 6px;
+}
+
+.pos-split-amount {
+    font-size: 14px;
+    font-weight: 700;
+    color: #16a34a;
+}
+
+
+/* Cash calculation */
+.pos-cash-section {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.pos-cash-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.pos-cash-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+    width: 96px;
+    flex-shrink: 0;
+}
+
+.pos-cash-input {
+    flex: 1;
+    padding: 7px 10px;
+    border: 1.5px solid #3b82f6;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    outline: none;
+    text-align: right;
+    color: #1e293b;
+}
+
+.pos-cash-presets {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+
+.pos-cash-preset {
+    padding: 4px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    background: white;
+    font-size: 11px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #475569;
+    transition: all .15s;
+}
+
+.pos-cash-preset:hover {
+    border-color: #3b82f6;
+    color: #3b82f6;
+}
+
+.pos-cash-preset.active {
+    background: #3b82f6;
+    color: white;
+    border-color: #3b82f6;
+}
+
+.pos-cash-result {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pos-cash-change {
+    background: #f0fdf4;
+    color: #16a34a;
+}
+
+.pos-cash-short {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.pos-cash-amount {
+    font-size: 16px;
 }
 
 /* Summary chi tiết */

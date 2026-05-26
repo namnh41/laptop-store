@@ -58,6 +58,12 @@ public class Laptop {
     @Column(name = "base_price", nullable = false)
     private BigDecimal basePrice;
 
+    @Column(name = "avg_rating")
+    private BigDecimal avgRating = BigDecimal.ZERO;
+
+    @Column(name = "review_count")
+    private Integer reviewCount = 0;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 

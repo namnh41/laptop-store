@@ -52,6 +52,10 @@
                 <div class="col-md-7">
                     <span class="badge bg-secondary mb-2">{{ laptop.brandName }}</span>
                     <h2 class="fw-bold">{{ laptop.name }}</h2>
+                    <div v-if="laptop.reviewCount" class="d-flex align-items-center gap-2 mb-2">
+                        <span class="text-warning">{{ '★'.repeat(Math.round(laptop.avgRating || 0)) }}{{ '☆'.repeat(5 - Math.round(laptop.avgRating || 0)) }}</span>
+                        <span class="small text-muted">{{ laptop.avgRating?.toFixed(1) }} ({{ laptop.reviewCount }} đánh giá)</span>
+                    </div>
 
                     <!-- Giá -->
                     <div class="mb-3">
@@ -146,6 +150,52 @@
                 <h4 class="fw-bold border-bottom pb-2">Mô tả sản phẩm</h4>
                 <div class="mt-3" style="white-space: pre-line">{{ laptop.description }}</div>
             </div>
+
+            <!-- Đánh giá sản phẩm -->
+            <div class="mt-5">
+                <h4 class="fw-bold border-bottom pb-2">
+                    ⭐ Đánh giá sản phẩm
+                    <span v-if="laptop.reviewCount" class="text-muted fs-6 fw-normal ms-2">
+                        {{ laptop.avgRating?.toFixed(1) }} / 5 ({{ laptop.reviewCount }} đánh giá)
+                    </span>
+                </h4>
+
+                <div v-if="reviewsLoading" class="text-center py-3">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                </div>
+                <div v-else-if="reviews.length === 0" class="text-muted py-3">
+                    Chưa có đánh giá nào. Hãy là người đầu tiên!
+                </div>
+                <div v-else>
+                    <div v-for="r in reviews" :key="r.id" class="border-bottom py-3">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <span class="fw-bold">{{ r.userName }}</span>
+                                <span class="text-warning ms-2">{{ '★'.repeat(r.rating) }}{{ '☆'.repeat(5 - r.rating) }}</span>
+                            </div>
+                            <small class="text-muted">{{ formatDate(r.createdAt) }}</small>
+                        </div>
+                        <p v-if="r.title" class="fw-semibold mb-1 mt-1">{{ r.title }}</p>
+                        <p class="mb-0 text-muted small">{{ r.content }}</p>
+                    </div>
+
+                    <!-- Phân trang đánh giá -->
+                    <nav v-if="reviewTotalPages > 1" class="mt-3">
+                        <ul class="pagination pagination-sm justify-content-center">
+                            <li class="page-item" :class="{ disabled: reviewPage === 0 }">
+                                <button class="page-link" @click="loadReviews(reviewPage - 1)">«</button>
+                            </li>
+                            <li v-for="p in reviewTotalPages" :key="p" class="page-item"
+                                :class="{ active: reviewPage === p - 1 }">
+                                <button class="page-link" @click="loadReviews(p - 1)">{{ p }}</button>
+                            </li>
+                            <li class="page-item" :class="{ disabled: reviewPage === reviewTotalPages - 1 }">
+                                <button class="page-link" @click="loadReviews(reviewPage + 1)">»</button>
+                            </li>
+                        </ul>
+                    </nav>
+                </div>
+            </div>
         </div>
     </div>
 </template>
@@ -155,6 +205,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { productApi } from '../api/productApi'
 import { useCartStore } from '../stores/cartStore'
+import api from '../api/axios'
 
 const route = useRoute()
 const router = useRouter()
@@ -167,6 +218,11 @@ const addingToCart = ref(false)
 const currentImage = ref(null)
 const selectedOptions = ref({}) // { "CPU": valueId, "RAM": valueId, ... }
 const toast = ref({ show: false, type: '', message: '' })
+
+const reviews = ref([])
+const reviewsLoading = ref(false)
+const reviewPage = ref(0)
+const reviewTotalPages = ref(0)
 
 // Lấy tất cả ảnh (ảnh chung + ảnh variant đang chọn)
 const allImages = computed(() => {
@@ -207,6 +263,7 @@ onMounted(async () => {
         const res = await productApi.getLaptopBySlug(route.params.slug)
         laptop.value = res.data.data
         currentImage.value = laptop.value.thumbnail || laptop.value.images?.[0] || null
+        loadReviews(0)
     } catch (e) {
         console.error('Lỗi tải laptop:', e)
         laptop.value = null
@@ -214,6 +271,19 @@ onMounted(async () => {
         loading.value = false
     }
 })
+
+async function loadReviews(page) {
+    if (!laptop.value) return
+    reviewsLoading.value = true
+    try {
+        const res = await api.get(`/reviews/laptop/${laptop.value.id}?page=${page}`)
+        const data = res.data.data
+        reviews.value = data.content || []
+        reviewPage.value = data.number || 0
+        reviewTotalPages.value = data.totalPages || 0
+    } catch { reviews.value = [] }
+    finally { reviewsLoading.value = false }
+}
 
 // Cập nhật ảnh khi chọn variant
 watch(selectedVariant, (variant) => {
@@ -287,11 +357,23 @@ async function handleAddToCart() {
     }
 }
 
-async function handleBuyNow() {
-    await handleAddToCart()
-    if (!addingToCart.value) {
-        router.push('/cart')
-    }
+function handleBuyNow() {
+    if (!selectedVariant.value || selectedVariant.value.stock === 0) return
+    const variantInfo = selectedVariant.value.options?.map(o => o.value).join(' / ') || ''
+    const unitPrice = selectedVariant.value.currentPrice
+    const qty = quantity.value
+    cartStore.setBuyNow({
+        variantId: selectedVariant.value.id,
+        laptopName: laptop.value.name,
+        variantInfo,
+        unitPrice,
+        quantity: qty,
+        subtotal: unitPrice * qty,
+        thumbnail: currentImage.value || laptop.value.thumbnail,
+        brandId: laptop.value.brand?.id ?? null,
+        categoryId: laptop.value.category?.id ?? null,
+    })
+    router.push('/checkout?mode=buynow')
 }
 
 function showToast(type, message) {
@@ -304,5 +386,9 @@ function formatPrice(price) {
         style: 'currency',
         currency: 'VND'
     }).format(price)
+}
+
+function formatDate(d) {
+    return new Date(d).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 </script>

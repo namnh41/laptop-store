@@ -9,13 +9,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RestController
@@ -24,6 +26,8 @@ import java.util.stream.Collectors;
 public class UserController {
 
     private final UserService userService;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
 
     // GET /users/search — POS tìm khách theo SĐT hoặc tên
     @GetMapping("/search")
@@ -66,8 +70,28 @@ public class UserController {
             @RequestAttribute User currentUser,
             @Valid @RequestBody UpdateProfileRequest request) {
 
-        User updated = userService.updateProfile(currentUser.getId(), request.fullName, request.phone);
+        User updated = userService.updateProfile(currentUser.getId(), request.fullName, request.phone, request.dateOfBirth);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thành công", toResponse(updated)));
+    }
+
+    // POST /users/me/avatar
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<UserResponse>> uploadAvatar(
+            @RequestAttribute User currentUser,
+            @RequestParam("file") MultipartFile file) {
+        User updated = userService.updateAvatar(currentUser.getId(), file);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật ảnh đại diện thành công", toResponse(updated)));
+    }
+
+    // PUT /users/me/password
+    @PutMapping("/me/password")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            @RequestAttribute User currentUser,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(currentUser.getId(), request.currentPassword, request.newPassword);
+        return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
     }
 
     // GET /users/me/addresses
@@ -91,6 +115,17 @@ public class UserController {
         UserAddress address = toAddressEntity(request);
         UserAddress saved = userService.addAddress(currentUser.getId(), address);
         return ResponseEntity.ok(ApiResponse.success("Thêm địa chỉ thành công", toAddressResponse(saved)));
+    }
+
+    // PUT /users/me/addresses/{addressId}
+    @PutMapping("/me/addresses/{addressId}")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<AddressResponse>> updateAddress(
+            @RequestAttribute User currentUser,
+            @PathVariable Long addressId,
+            @Valid @RequestBody AddressRequest request) {
+        UserAddress updated = userService.updateAddress(currentUser.getId(), addressId, toAddressEntity(request));
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật địa chỉ thành công", toAddressResponse(updated)));
     }
 
     // PATCH /users/me/addresses/{addressId}/default
@@ -123,6 +158,34 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(users));
     }
 
+    // GET /users/customers  (Admin quản lý khách hàng)
+    @GetMapping("/customers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> getCustomers(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        PageRequest pageable = PageRequest.of(page, size,
+                org.springframework.data.domain.Sort.by("createdAt").descending());
+        Page<UserResponse> result = userService.findCustomers(keyword, pageable)
+                .map(u -> {
+                    UserResponse dto = toResponse(u);
+                    dto.totalOrders = userService.countOrders(u.getId());
+                    dto.createdAt   = u.getCreatedAt();
+                    dto.isActive    = u.getIsActive();
+                    return dto;
+                });
+        return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    // PATCH /users/{id}/active  (Admin khoá / mở khoá tài khoản)
+    @PatchMapping("/{id}/active")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> toggleActive(@PathVariable Long id) {
+        userService.toggleActive(id);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái thành công"));
+    }
+
     // DELETE /users/{id}  (Admin xóa user)
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
@@ -131,17 +194,121 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Đã xóa tài khoản"));
     }
 
+    // ==================== STAFF MANAGEMENT ====================
+
+    // GET /users/staff — chỉ lấy ADMIN + STAFF
+    @GetMapping("/staff")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getStaff() {
+        List<UserResponse> list = userService.findAll().stream()
+                .filter(u -> {
+                    String rn = u.getRole().getName().name();
+                    return "ADMIN".equals(rn) || "STAFF".equals(rn);
+                })
+                .map(u -> {
+                    UserResponse dto = toResponse(u);
+                    dto.mustChangePassword = u.getMustChangePassword();
+                    return dto;
+                })
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.success(list));
+    }
+
+    // POST /users/staff — tạo tài khoản nhân viên/admin
+    @PostMapping("/staff")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<UserResponse>> createStaff(
+            @RequestBody CreateStaffRequest req) {
+        if (userService.existsByEmail(req.email))
+            throw new RuntimeException("Email đã tồn tại");
+
+        Role role = roleRepository.findByName(Role.RoleName.valueOf(req.role))
+                .orElseThrow(() -> new RuntimeException("Role không hợp lệ"));
+
+        User user = new User();
+        user.setEmail(req.email);
+        user.setFullName(req.fullName);
+        user.setPhone(req.phone);
+        user.setPasswordHash(passwordEncoder.encode(req.password));
+        user.setRole(role);
+        user.setMustChangePassword(true);
+        User saved = userService.save(user);
+
+        UserResponse dto = toResponse(saved);
+        dto.mustChangePassword = true;
+        return ResponseEntity.ok(ApiResponse.success("Tạo tài khoản thành công", dto));
+    }
+
+    // PUT /users/staff/{id} — sửa thông tin nhân viên
+    @PutMapping("/staff/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<UserResponse>> updateStaff(
+            @PathVariable Long id,
+            @RequestBody UpdateStaffRequest req) {
+        User user = userService.findById(id);
+        user.setFullName(req.fullName);
+        user.setPhone(req.phone);
+        if (req.role != null) {
+            Role role = roleRepository.findByName(Role.RoleName.valueOf(req.role))
+                    .orElseThrow(() -> new RuntimeException("Role không hợp lệ"));
+            user.setRole(role);
+        }
+        User saved = userService.save(user);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật thành công", toResponse(saved)));
+    }
+
+    // DELETE /users/staff/{id} — chỉ xóa STAFF, không xóa ADMIN
+    @DeleteMapping("/staff/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteStaff(@PathVariable Long id) {
+        User user = userService.findById(id);
+        if ("ADMIN".equals(user.getRole().getName().name()))
+            throw new RuntimeException("Không thể xóa tài khoản ADMIN");
+        userService.softDelete(id);
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa nhân viên"));
+    }
+
+    // POST /users/staff/{id}/reset-password — đặt lại mật khẩu, gửi email
+    @PostMapping("/staff/{id}/reset-password")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> resetStaffPassword(@PathVariable Long id) {
+        User user = userService.findById(id);
+        String newPwd = UUID.randomUUID().toString().substring(0, 10);
+        user.setPasswordHash(passwordEncoder.encode(newPwd));
+        user.setMustChangePassword(true);
+        userService.save(user);
+        return ResponseEntity.ok(ApiResponse.success("Mật khẩu mới: " + newPwd));
+    }
+
+    // PUT /users/me/force-change-password — nhân viên đổi mật khẩu bắt buộc
+    @PutMapping("/me/force-change-password")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> forceChangePassword(
+            @RequestAttribute User currentUser,
+            @RequestBody ForceChangePasswordRequest req) {
+        if (req.newPassword == null || req.newPassword.length() < 6)
+            throw new RuntimeException("Mật khẩu phải có ít nhất 6 ký tự");
+        if (!req.newPassword.equals(req.confirmPassword))
+            throw new RuntimeException("Mật khẩu xác nhận không khớp");
+        User user = userService.findById(currentUser.getId());
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword));
+        user.setMustChangePassword(false);
+        userService.save(user);
+        return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
+    }
+
     // ==================== MAPPER ====================
 
     private UserResponse toResponse(User user) {
         UserResponse dto = new UserResponse();
-        dto.id        = user.getId();
-        dto.email     = user.getEmail();
-        dto.fullName  = user.getFullName();
-        dto.phone     = user.getPhone();
-        dto.avatarUrl = user.getAvatarUrl();
-        dto.role      = user.getRole().getName().name();
-        dto.provider  = user.getAuthProvider().name();
+        dto.id          = user.getId();
+        dto.email       = user.getEmail();
+        dto.fullName    = user.getFullName();
+        dto.phone       = user.getPhone();
+        dto.avatarUrl   = user.getAvatarUrl();
+        dto.role        = user.getRole().getName().name();
+        dto.provider    = user.getAuthProvider().name();
+        dto.dateOfBirth = user.getDateOfBirth();
         return dto;
     }
 
@@ -185,6 +352,33 @@ public class UserController {
         public String avatarUrl;
         public String role;
         public String provider;
+        public java.time.LocalDate dateOfBirth;
+        public java.time.LocalDateTime createdAt;
+        public Boolean isActive;
+        public Long totalOrders;
+        public Boolean mustChangePassword;
+    }
+
+    @Getter @Setter
+    static class CreateStaffRequest {
+        public String email;
+        public String fullName;
+        public String phone;
+        public String password;
+        public String role; // ADMIN or STAFF
+    }
+
+    @Getter @Setter
+    static class UpdateStaffRequest {
+        public String fullName;
+        public String phone;
+        public String role;
+    }
+
+    @Getter @Setter
+    static class ForceChangePasswordRequest {
+        public String newPassword;
+        public String confirmPassword;
     }
 
     @Getter @Setter
@@ -192,6 +386,15 @@ public class UserController {
         @NotBlank(message = "Họ tên không được để trống")
         public String fullName;
         public String phone;
+        public java.time.LocalDate dateOfBirth;
+    }
+
+    @Getter @Setter
+    static class ChangePasswordRequest {
+        @NotBlank(message = "Mật khẩu hiện tại không được để trống")
+        public String currentPassword;
+        @NotBlank(message = "Mật khẩu mới không được để trống")
+        public String newPassword;
     }
 
     @Getter @Setter

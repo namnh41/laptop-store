@@ -32,4 +32,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT u FROM User u WHERE MONTH(u.dateOfBirth) = :month AND DAY(u.dateOfBirth) = :day")
     List<User> findByBirthday(@Param("month") int month, @Param("day") int day);
+
+    @Query("SELECT u FROM User u WHERE u.role.name = com.example.demo.module.user.Role.RoleName.CUSTOMER AND " +
+            "(:keyword IS NULL OR :keyword = '' OR " +
+            " LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+            " u.phone LIKE CONCAT('%', :keyword, '%') OR " +
+            " LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    org.springframework.data.domain.Page<User> findCustomers(
+            @Param("keyword") String keyword,
+            org.springframework.data.domain.Pageable pageable);
 }

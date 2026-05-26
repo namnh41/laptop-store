@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 public class OrderController {
 
     private final OrderService orderService;
+    private final com.example.demo.module.order.OrderRepository orderRepository;
     private final com.example.demo.module.coupon.CouponRepository couponRepository;
     private final CartService cartService;
 
@@ -47,10 +49,61 @@ public class OrderController {
                 request.recipientName, request.recipientPhone,
                 request.shippingAddress,
                 Order.PaymentMethod.valueOf(request.paymentMethod),
-                request.note
+                request.note,
+                request.variantIds,
+                request.couponCode,
+                request.shippingMethod,
+                request.warrantyMap
         );
 
         return ResponseEntity.ok(ApiResponse.success("Đặt hàng thành công", toResponse(order)));
+    }
+
+    // POST /orders/buy-now  (đặt hàng mua ngay, không qua giỏ hàng)
+    @PostMapping("/buy-now")
+    public ResponseEntity<ApiResponse<OrderResponse>> createBuyNowOrder(
+            @RequestAttribute(required = false) User currentUser,
+            @Valid @RequestBody BuyNowRequest request) {
+
+        Order order = orderService.createBuyNow(
+                request.variantId,
+                request.quantity,
+                currentUser,
+                request.recipientName,
+                request.recipientPhone,
+                request.shippingAddress,
+                Order.PaymentMethod.valueOf(request.paymentMethod),
+                request.note,
+                request.couponCode,
+                request.shippingMethod,
+                request.warrantyMonths
+        );
+
+        return ResponseEntity.ok(ApiResponse.success("Đặt hàng thành công", toResponse(order)));
+    }
+
+    // GET /orders/my/pending-vnpay  (đơn VNPay chưa thanh toán của user)
+    @GetMapping("/my/pending-vnpay")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<OrderResponse>> getPendingVnpayOrder(
+            @RequestAttribute User currentUser) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                orderService.getPendingVnpayOrder(currentUser.getId())
+                        .map(this::toResponse)
+                        .orElse(null)
+        ));
+    }
+
+    // POST /orders/{id}/cancel-vnpay  (user hủy đơn VNPay, trả về giỏ hàng)
+    @PostMapping("/{id}/cancel-vnpay")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<String>> cancelVnpayOrder(
+            @PathVariable Long id,
+            @RequestAttribute User currentUser) {
+
+        orderService.cancelVnpayOrder(id, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Đã hủy đơn hàng và trả sản phẩm về giỏ hàng", null));
     }
 
     // GET /orders/my  (lịch sử đơn hàng của user)
@@ -59,13 +112,21 @@ public class OrderController {
     public ResponseEntity<ApiResponse<Page<OrderResponse>>> getMyOrders(
             @RequestAttribute User currentUser,
             @RequestParam(defaultValue = "0")  int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false)    String status) {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<OrderResponse> orders = orderService
-                .getOrdersByUser(currentUser.getId(), pageable)
-                .map(this::toResponse);
-
+        Page<OrderResponse> orders;
+        if (status != null && !status.isBlank()) {
+            try {
+                Order.OrderStatus s = Order.OrderStatus.valueOf(status.toUpperCase());
+                orders = orderService.getOrdersByUserAndStatus(currentUser.getId(), s, pageable).map(this::toResponse);
+            } catch (IllegalArgumentException e) {
+                orders = orderService.getOrdersByUser(currentUser.getId(), pageable).map(this::toResponse);
+            }
+        } else {
+            orders = orderService.getOrdersByUser(currentUser.getId(), pageable).map(this::toResponse);
+        }
         return ResponseEntity.ok(ApiResponse.success(orders));
     }
 
@@ -78,23 +139,26 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success(toResponse(order)));
     }
 
-    // GET /orders  (Admin/Staff xem tất cả đơn theo status)
+    // GET /orders  (Admin/Staff xem tất cả đơn theo status hoặc theo userId)
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Page<OrderResponse>>> getAllOrders(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long userId,
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "20") int size) {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<OrderResponse> orders;
 
-        if (status != null) {
+        if (userId != null) {
+            orders = orderService.getOrdersByUser(userId, pageable).map(this::toResponse);
+        } else if (status != null) {
             orders = orderService
                     .getOrdersByStatus(Order.OrderStatus.valueOf(status), pageable)
                     .map(this::toResponse);
         } else {
-            orders = orderService.getOrdersByUser(null, pageable).map(this::toResponse);
+            orders = orderRepository.findAll(pageable).map(this::toResponse);
         }
 
         return ResponseEntity.ok(ApiResponse.success(orders));
@@ -182,6 +246,8 @@ public class OrderController {
                 i.thumbnail     = item.getVariant() != null && item.getVariant().getLaptop() != null
                         ? item.getVariant().getLaptop().getThumbnail() : null;
                 i.serialNumber  = item.getSerialNumber();
+                i.warrantyMonths = item.getWarrantyMonths();
+                i.warrantyFee    = item.getWarrantyFee();
                 if (item.getVariant() != null && item.getVariant().getLaptop() != null) {
                     var laptop = item.getVariant().getLaptop();
                     if (laptop.getBrand()    != null) i.brandId    = laptop.getBrand().getId();
@@ -215,6 +281,7 @@ public class OrderController {
         dto.cancelReason    = order.getCancelledReason();
         dto.couponCode      = order.getCouponCode() != null ? order.getCouponCode() : null;
         dto.channel         = order.getChannel();
+        dto.shippingMethod  = order.getShippingMethod();
         dto.itemCount       = order.getItems() != null ? order.getItems().size() : 0;
         dto.staffName       = order.getStaff() != null ? order.getStaff().getFullName() : null;
         // Coupon type info cho frontend tính giảm theo từng máy
@@ -237,6 +304,8 @@ public class OrderController {
                 itemDto.quantity      = item.getQuantity();
                 itemDto.subtotal      = item.getSubtotal();
                 itemDto.serialNumber  = item.getSerialNumber();
+                itemDto.warrantyMonths = item.getWarrantyMonths();
+                itemDto.warrantyFee    = item.getWarrantyFee();
                 return itemDto;
             }).collect(Collectors.toList());
         }
@@ -245,6 +314,34 @@ public class OrderController {
     }
 
     // ========== DTOs ==========
+
+    @Getter @Setter
+    static class BuyNowRequest {
+        @NotNull(message = "Sản phẩm không được để trống")
+        public Long variantId;
+
+        public int quantity = 1;
+
+        @NotBlank(message = "Tên người nhận không được để trống")
+        public String recipientName;
+
+        @NotBlank(message = "Số điện thoại không được để trống")
+        public String recipientPhone;
+
+        @NotBlank(message = "Địa chỉ giao hàng không được để trống")
+        public String shippingAddress;
+
+        @NotNull(message = "Phương thức thanh toán không được để trống")
+        public String paymentMethod;
+
+        public String note;
+
+        public String couponCode;
+
+        public String shippingMethod = "STANDARD";
+
+        public Integer warrantyMonths = 6;
+    }
 
     @Getter @Setter
     static class CreateOrderRequest {
@@ -261,6 +358,14 @@ public class OrderController {
         public String paymentMethod;   // COD, BANK_TRANSFER, VNPAY, MOMO
 
         public String note;
+
+        public List<Long> variantIds;
+
+        public String couponCode;
+
+        public String shippingMethod = "STANDARD";
+
+        public java.util.Map<Long, Integer> warrantyMap; // variantId -> warrantyMonths
     }
 
     @Getter @Setter
@@ -287,6 +392,7 @@ public class OrderController {
         public String couponCode;
         public int itemCount;
         public String channel;
+        public String shippingMethod;
         public String staffName;
         public String couponType;
         public Integer couponBrandId;
@@ -308,8 +414,9 @@ public class OrderController {
         public String serialNumber;
         public Integer brandId;
         public Integer categoryId;
+        public Integer warrantyMonths;
+        public BigDecimal warrantyFee;
     }
-
     // POST /orders/pos  — Tạo đơn hàng tại quầy (không cần cart)
     @PostMapping("/pos")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")

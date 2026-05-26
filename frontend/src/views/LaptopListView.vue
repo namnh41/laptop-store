@@ -149,10 +149,18 @@ const priceRanges = [
     { label: 'Trên 50 triệu', min: 50000000, max: null },
 ]
 
+function priceRangeFromQuery(q) {
+    if (!q.minPrice && !q.maxPrice) return null
+    const min = q.minPrice ? Number(q.minPrice) : 0
+    const max = q.maxPrice ? Number(q.maxPrice) : null
+    return priceRanges.find(r => r.min === min && r.max === max)
+        || { label: 'Tùy chỉnh', min, max }
+}
+
 const filters = ref({
-    brandIds: [],
+    brandIds: route.query.brandId ? [Number(route.query.brandId)] : [],
     categoryId: route.query.categoryId ? Number(route.query.categoryId) : null,
-    priceRange: null,
+    priceRange: priceRangeFromQuery(route.query),
     sort: 'createdAt,desc',
 })
 
@@ -169,6 +177,9 @@ watch(filters, () => {
 
 watch(() => route.query, () => {
     filters.value.categoryId = route.query.categoryId ? Number(route.query.categoryId) : null
+    if (route.query.brandId) filters.value.brandIds = [Number(route.query.brandId)]
+    else if (!route.query.brandId && filters.value.brandIds.length) filters.value.brandIds = []
+    filters.value.priceRange = priceRangeFromQuery(route.query)
     fetchLaptops()
 })
 

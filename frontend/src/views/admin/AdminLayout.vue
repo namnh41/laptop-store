@@ -86,8 +86,11 @@ const menuItems = [
     { icon: '🏷️', label: 'Thương hiệu & DM', to: '/admin/brands-categories', name: 'AdminBrandsCategories' },
 
     { type: 'label', label: 'Hệ thống' },
+    { icon: '👤', label: 'Khách hàng', to: '/admin/customers', name: 'AdminCustomers' },
     { icon: '👥', label: 'Người dùng', to: '/admin/users', name: 'AdminUsers' },
     { icon: '🎫', label: 'Mã giảm giá', to: '/admin/coupons', name: 'AdminCoupons' },
+    { icon: '🔄', label: 'Trả hàng', to: '/admin/returns', name: 'AdminReturns' },
+    { icon: '👔', label: 'Nhân viên', to: '/admin/staff', name: 'AdminStaff' },
 ]
 
 const titleMap = {
@@ -95,8 +98,11 @@ const titleMap = {
     '/admin/orders': { title: 'Quản lý đơn hàng', breadcrumb: 'Xem và cập nhật trạng thái đơn hàng' },
     '/admin/products': { title: 'Quản lý sản phẩm' },
     '/admin/brands-categories': { title: 'Thương hiệu & Danh mục', breadcrumb: 'Quản lý thương hiệu và danh mục sản phẩm' },
+    '/admin/customers': { title: 'Quản lý khách hàng', breadcrumb: 'Danh sách và thông tin khách hàng' },
     '/admin/users': { title: 'Quản lý người dùng', breadcrumb: 'Danh sách tài khoản hệ thống' },
     '/admin/coupons': { title: 'Mã giảm giá', breadcrumb: 'Tạo và quản lý coupon' },
+    '/admin/returns': { title: 'Quản lý trả hàng', breadcrumb: 'Xử lý yêu cầu trả hàng từ khách' },
+    '/admin/staff': { title: 'Quản lý nhân viên', breadcrumb: 'Danh sách ADMIN và STAFF' },
 }
 
 const currentTitle = computed(() => titleMap[route.path]?.title || 'Admin')

@@ -24,4 +24,10 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
     @Query("SELECT c FROM Coupon c WHERE c.couponType = :type AND c.isActive = true AND c.autoIssue = true")
     List<Coupon> findActiveByType(@Param("type") String type);
+
+    @Query("SELECT c FROM Coupon c WHERE c.isActive = true " +
+           "AND (c.startDate IS NULL OR c.startDate <= :now) " +
+           "AND (c.endDate IS NULL OR c.endDate > :now) " +
+           "AND (c.usageLimit IS NULL OR c.usedCount < c.usageLimit)")
+    List<Coupon> findAllUsable(@Param("now") java.time.LocalDateTime now);
 }

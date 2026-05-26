@@ -36,6 +36,16 @@ public class PosHoldScheduler {
         }
     }
 
+    // Chạy mỗi phút — hủy đơn VNPay hết hạn 15 phút chưa thanh toán
+    @Scheduled(fixedRate = 60_000)
+    public void releaseExpiredVnpayOrders() {
+        try {
+            orderService.releaseExpiredVnpayOrders();
+        } catch (Exception e) {
+            log.error("Error releasing expired VNPay orders: {}", e.getMessage());
+        }
+    }
+
     // Chạy mỗi ngày lúc 8:00 sáng — phát mã sinh nhật
     @Scheduled(cron = "0 0 8 * * *")
     public void issueBirthdayCoupons() {
