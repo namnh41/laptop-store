@@ -11,6 +11,7 @@ const routes = [
     { path: '/checkout', name: 'Checkout', component: () => import('../views/CheckoutView.vue') },
     { path: '/orders', name: 'Orders', component: () => import('../views/OrdersView.vue'), meta: { requiresAuth: true } },
     { path: '/orders/:orderCode', name: 'OrderDetail', component: () => import('../views/OrderDetailView.vue'), meta: { requiresAuth: true } },
+    { path: '/orders/:orderCode/return', name: 'ReturnRequest', component: () => import('../views/ReturnRequestView.vue'), meta: { requiresAuth: true } },
     { path: '/my-returns', name: 'MyReturns', component: () => import('../views/ReturnsView.vue'), meta: { requiresAuth: true } },
     { path: '/login', name: 'Login', component: () => import('../views/LoginView.vue'), meta: { guestOnly: true } },
     { path: '/register', name: 'Register', component: () => import('../views/RegisterView.vue'), meta: { guestOnly: true } },

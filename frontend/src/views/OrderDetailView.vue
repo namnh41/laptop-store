@@ -31,11 +31,12 @@
                 </div>
 
                 <!-- Tracking -->
-                <div v-if="!['CANCELLED','RETURNED','DRAFT'].includes(order.status)" class="mt-4">
+                <div v-if="!['CANCELLED', 'RETURNED', 'DRAFT'].includes(order.status)" class="mt-4">
                     <div class="d-flex justify-content-between position-relative">
-                        <div class="position-absolute bg-light" style="height:3px; top:14px; left:10%; right:10%; z-index:0"></div>
+                        <div class="position-absolute bg-light"
+                            style="height:3px; top:14px; left:10%; right:10%; z-index:0"></div>
                         <div class="position-absolute bg-primary"
-                            :style="{ height:'3px', top:'14px', left:'10%', width: trackingWidth(order.status), zIndex:1, transition:'width 0.5s' }">
+                            :style="{ height: '3px', top: '14px', left: '10%', width: trackingWidth(order.status), zIndex: 1, transition: 'width 0.5s' }">
                         </div>
                         <div v-for="step in trackingSteps" :key="step.status"
                             class="d-flex flex-column align-items-center" style="z-index:2; width:20%">
@@ -67,7 +68,8 @@
             <!-- Sản phẩm -->
             <div class="card border-0 shadow-sm p-4 mb-3">
                 <h6 class="fw-bold mb-3">🛍️ Sản phẩm đã đặt</h6>
-                <div v-for="item in order.items" :key="item.id || item.laptopName" class="d-flex gap-3 py-2 border-bottom">
+                <div v-for="item in order.items" :key="item.id || item.laptopName"
+                    class="d-flex gap-3 py-2 border-bottom">
                     <div class="flex-grow-1">
                         <p class="mb-0 fw-bold">{{ item.laptopName }}</p>
                         <p class="mb-0 text-muted small">{{ item.variantInfo }}</p>
@@ -92,7 +94,8 @@
                     </div>
                     <div class="text-end flex-shrink-0">
                         <p class="mb-0 text-muted small">x{{ item.quantity }}</p>
-                        <p class="mb-0 fw-bold text-danger">{{ formatPrice(item.subtotal || (item.price * item.quantity)) }}</p>
+                        <p class="mb-0 fw-bold text-danger">{{ formatPrice(item.subtotal || (item.price *
+                            item.quantity)) }}</p>
                     </div>
                 </div>
 
@@ -103,7 +106,8 @@
                         <span>{{ formatPrice(order.subtotal) }}</span>
                     </div>
                     <div class="d-flex justify-content-between text-muted small mb-1">
-                        <span>Phí vận chuyển ({{ order.shippingMethod === 'EXPRESS' ? 'Hỏa tốc' : 'Tiêu chuẩn' }})</span>
+                        <span>Phí vận chuyển ({{ order.shippingMethod === 'EXPRESS' ? 'Hỏa tốc' : 'Tiêu chuẩn'
+                        }})</span>
                         <span>{{ formatPrice(order.shippingFee) }}</span>
                     </div>
                     <div v-if="order.discountAmount > 0" class="d-flex justify-content-between text-success small mb-1">
@@ -130,13 +134,13 @@
                 </div>
                 <div class="col-md-6">
                     <div class="card border-0 shadow-sm p-3 h-100">
-                        <h6 class="fw-bold mb-2">💳 Thanh toán</h6>
+                        <h6 class="fw-bold mb-2">Thanh toán</h6>
                         <p class="mb-1">{{ paymentLabel(order.paymentMethod) }}</p>
-                        <p class="mb-0">
+                        <!-- <p class="mb-0">
                             <span class="badge" :class="order.paymentStatus === 'PAID' ? 'bg-success' : 'bg-warning text-dark'">
                                 {{ order.paymentStatus === 'PAID' ? '✓ Đã thanh toán' : 'Chưa thanh toán' }}
                             </span>
-                        </p>
+                        </p> -->
                     </div>
                 </div>
             </div>
@@ -158,7 +162,8 @@
                 </div>
                 <p class="text-muted small mb-1">Lý do: <strong>{{ returnRequest.reason }}</strong></p>
                 <p v-if="returnRequest.description" class="text-muted small mb-1">{{ returnRequest.description }}</p>
-                <p class="small mb-1">Hoàn tiền dự kiến: <strong class="text-danger">{{ formatPrice(returnRequest.refundAmount || returnRequest.orderTotal) }}</strong></p>
+                <p class="small mb-1">Hoàn tiền dự kiến: <strong class="text-danger">{{
+                    formatPrice(returnRequest.refundAmount || returnRequest.orderTotal) }}</strong></p>
                 <div v-if="returnRequest.note" class="alert py-2 small mt-2 mb-0"
                     :class="returnRequest.status === 'REJECTED' ? 'alert-danger' : 'alert-info'">
                     <strong>{{ returnRequest.status === 'REJECTED' ? '❌ Lý do từ chối' : '📝 Ghi chú' }}:</strong>
@@ -168,14 +173,14 @@
                     ⏳ Nhân viên đang xem xét. Vui lòng chờ 1–2 ngày làm việc.
                 </div>
                 <div class="mt-2">
-                    <RouterLink to="/my-returns" class="btn btn-sm btn-outline-secondary">Xem chi tiết trả hàng</RouterLink>
+                    <RouterLink to="/my-returns" class="btn btn-sm btn-outline-secondary">Xem chi tiết trả hàng
+                    </RouterLink>
                 </div>
             </div>
 
             <!-- Actions -->
             <div class="d-flex gap-2 flex-wrap">
-                <button v-if="order.status === 'PENDING' && !isPendingVnpay"
-                    class="btn btn-outline-danger"
+                <button v-if="order.status === 'PENDING' && !isPendingVnpay" class="btn btn-outline-danger"
                     @click="cancelOrder">
                     ✕ Huỷ đơn hàng
                 </button>
@@ -194,10 +199,8 @@
         </div>
     </div>
 
-    <ReviewModal v-if="reviewingItem" :item="reviewingItem"
-        @close="reviewingItem = null" @done="onReviewDone" />
-    <ReturnModal v-if="showReturnModal" :orderId="order.id"
-        @close="showReturnModal = false" @done="onReturnDone" />
+    <ReviewModal v-if="reviewingItem" :item="reviewingItem" @close="reviewingItem = null" @done="onReviewDone" />
+    <ReturnModal v-if="showReturnModal" :orderId="order.id" @close="showReturnModal = false" @done="onReturnDone" />
 </template>
 
 <script setup>

@@ -25,7 +25,8 @@
                             <span class="small fw-semibold text-secondary">📋 Địa chỉ đã lưu</span>
                             <button class="btn btn-link btn-sm p-0 text-primary text-decoration-none small"
                                 @click="showAddrPanel = !showAddrPanel">
-                                {{ showAddrPanel ? 'Thu gọn ▴' : (addresses.length ? `${addresses.length} địa chỉ ▾` : '+ Thêm địa chỉ ▾') }}
+                                {{ showAddrPanel ? 'Thu gọn ▴' : (addresses.length ? `${addresses.length} địa chỉ ▾` :
+                                '+ Thêm địa chỉ ▾') }}
                             </button>
                         </div>
 
@@ -33,22 +34,23 @@
                         <div v-if="showAddrPanel" class="addr-panel mb-3">
 
                             <!-- Danh sách địa chỉ -->
-                            <div v-for="addr in addresses" :key="addr.id"
-                                class="addr-card"
-                                :class="{ 'addr-selected': selectedAddrId === addr.id }"
-                                @click="applyAddress(addr)">
+                            <div v-for="addr in addresses" :key="addr.id" class="addr-card"
+                                :class="{ 'addr-selected': selectedAddrId === addr.id }" @click="applyAddress(addr)">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div class="flex-grow-1 min-w-0">
                                         <div class="fw-semibold small">{{ addr.fullName }} · {{ addr.phone }}</div>
                                         <div class="text-muted" style="font-size:0.8rem">
-                                            {{ addr.address }}, {{ addr.ward }}, {{ addr.district }}, {{ addr.province }}
+                                            {{ addr.address }}, {{ addr.ward }}, {{ addr.district }}, {{ addr.province
+                                            }}
                                         </div>
-                                        <span v-if="addr.isDefault" class="badge bg-primary mt-1" style="font-size:0.62rem">Mặc định</span>
+                                        <span v-if="addr.isDefault" class="badge bg-primary mt-1"
+                                            style="font-size:0.62rem">Mặc định</span>
                                     </div>
                                     <div class="d-flex gap-1 flex-shrink-0" @click.stop>
                                         <button class="btn btn-outline-secondary btn-sm addr-action-btn"
                                             @click="startEditAddr(addr)">Sửa</button>
-                                        <button v-if="!addr.isDefault" class="btn btn-outline-primary btn-sm addr-action-btn"
+                                        <button v-if="!addr.isDefault"
+                                            class="btn btn-outline-primary btn-sm addr-action-btn"
                                             @click="setDefaultAddr(addr.id)">Mặc định</button>
                                         <button class="btn btn-outline-danger btn-sm addr-action-btn"
                                             @click="deleteAddr(addr.id)">Xóa</button>
@@ -56,68 +58,8 @@
                                 </div>
                             </div>
 
-                            <button class="btn btn-outline-primary btn-sm w-100 mt-2"
-                                @click="startAddAddr">+ Thêm địa chỉ mới</button>
-
-                            <!-- Form thêm/sửa địa chỉ -->
-                            <div v-if="addrFormMode !== 'hidden'" class="addr-form-panel mt-2">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="fw-semibold small">
-                                        {{ addrFormMode === 'add' ? '✚ Thêm địa chỉ mới' : '✎ Sửa địa chỉ' }}
-                                    </span>
-                                    <button class="btn btn-sm btn-outline-secondary py-0 px-2" @click="cancelAddrForm">✕</button>
-                                </div>
-                                <div class="row g-2">
-                                    <div class="col-6">
-                                        <input v-model="addrForm.fullName" type="text" class="form-control form-control-sm"
-                                            placeholder="Họ tên người nhận *">
-                                    </div>
-                                    <div class="col-6">
-                                        <input v-model="addrForm.phone" type="text" class="form-control form-control-sm"
-                                            placeholder="Số điện thoại *" maxlength="10"
-                                            @input="addrForm.phone = addrForm.phone.replace(/\D/g,'')">
-                                    </div>
-                                    <div class="col-4">
-                                        <select v-model="addrProvinceCode" class="form-select form-select-sm"
-                                            @change="onAddrProvinceChange">
-                                            <option value="">-- Tỉnh/thành --</option>
-                                            <option v-for="p in provinces" :key="p.Id" :value="p.Id">{{ p.Name }}</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-4">
-                                        <select v-model="addrDistrictCode" class="form-select form-select-sm"
-                                            @change="onAddrDistrictChange" :disabled="!addrDistricts.length">
-                                            <option value="">-- Quận/huyện --</option>
-                                            <option v-for="d in addrDistricts" :key="d.Id" :value="d.Id">{{ d.Name }}</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-4">
-                                        <select v-model="addrWardCode" class="form-select form-select-sm"
-                                            @change="onAddrWardChange" :disabled="!addrWards.length">
-                                            <option value="">-- Phường/xã --</option>
-                                            <option v-for="w in addrWards" :key="w.Id" :value="w.Id">{{ w.Name }}</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-12">
-                                        <input v-model="addrForm.address" type="text" class="form-control form-control-sm"
-                                            placeholder="Số nhà, tên đường *">
-                                    </div>
-                                    <div class="col-12">
-                                        <div class="form-check">
-                                            <input type="checkbox" class="form-check-input" id="addrIsDefault" v-model="addrForm.isDefault">
-                                            <label class="form-check-label small" for="addrIsDefault">Đặt làm địa chỉ mặc định</label>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div v-if="addrFormError" class="text-danger small mt-1">{{ addrFormError }}</div>
-                                <div class="d-flex gap-2 mt-2">
-                                    <button class="btn btn-primary btn-sm" @click="saveAddr" :disabled="addrSaving">
-                                        <span v-if="addrSaving" class="spinner-border spinner-border-sm me-1"></span>
-                                        Lưu địa chỉ
-                                    </button>
-                                    <button class="btn btn-outline-secondary btn-sm" @click="cancelAddrForm">Hủy</button>
-                                </div>
-                            </div>
+                            <button class="btn btn-outline-primary btn-sm w-100 mt-2" @click="startAddAddr">+ Thêm địa
+                                chỉ mới</button>
                         </div>
 
                         <!-- Hiển thị địa chỉ đang được chọn -->
@@ -126,9 +68,11 @@
                                 <div>
                                     <span class="fw-semibold small">{{ form.recipientName }}</span>
                                     <span class="text-muted small ms-2">{{ form.recipientPhone }}</span>
-                                    <div class="text-muted small">{{ form.province }}, {{ form.district }}, {{ form.ward }}</div>
+                                    <div class="text-muted small">{{ form.province }}, {{ form.district }}, {{ form.ward
+                                        }}</div>
                                 </div>
-                                <button class="btn btn-link btn-sm p-0 text-primary small" @click="showAddrPanel = true">Thay đổi</button>
+                                <button class="btn btn-link btn-sm p-0 text-primary small"
+                                    @click="showAddrPanel = true">Thay đổi</button>
                             </div>
                         </div>
                     </div>
@@ -143,8 +87,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Số điện thoại *</label>
                         <input v-model="form.recipientPhone" type="tel" class="form-control"
-                            :class="{ 'is-invalid': errors.recipientPhone }"
-                            placeholder="0912 345 678" maxlength="10"
+                            :class="{ 'is-invalid': errors.recipientPhone }" placeholder="0912 345 678" maxlength="10"
                             @input="form.recipientPhone = form.recipientPhone.replace(/\D/g, '')">
                         <div class="invalid-feedback">{{ errors.recipientPhone }}</div>
                     </div>
@@ -153,8 +96,7 @@
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Tỉnh/Thành phố *</label>
                             <select v-model="provinceCode" class="form-select"
-                                :class="{ 'is-invalid': errors.province }"
-                                @change="onProvinceChange">
+                                :class="{ 'is-invalid': errors.province }" @change="onProvinceChange">
                                 <option value="">-- Chọn tỉnh/thành --</option>
                                 <option v-for="p in provinces" :key="p.Id" :value="p.Id">{{ p.Name }}</option>
                             </select>
@@ -163,8 +105,8 @@
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Quận/Huyện *</label>
                             <select v-model="districtCode" class="form-select"
-                                :class="{ 'is-invalid': errors.district }"
-                                @change="onDistrictChange" :disabled="!districts.length">
+                                :class="{ 'is-invalid': errors.district }" @change="onDistrictChange"
+                                :disabled="!districts.length">
                                 <option value="">-- Chọn quận/huyện --</option>
                                 <option v-for="d in districts" :key="d.Id" :value="d.Id">{{ d.Name }}</option>
                             </select>
@@ -172,8 +114,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Phường/Xã *</label>
-                            <select v-model="wardCode" class="form-select"
-                                :class="{ 'is-invalid': errors.ward }"
+                            <select v-model="wardCode" class="form-select" :class="{ 'is-invalid': errors.ward }"
                                 @change="onWardChange" :disabled="!wards.length">
                                 <option value="">-- Chọn phường/xã --</option>
                                 <option v-for="w in wards" :key="w.Id" :value="w.Id">{{ w.Name }}</option>
@@ -208,24 +149,25 @@
                                 <label class="form-check-label fw-bold" style="cursor:pointer">
                                     📦 Giao tiêu chuẩn
                                 </label>
-                                <p class="text-muted small mb-0 mt-1">30.000₫ · 3 ngày làm việc</p>
+                                <p class="text-muted small mb-0 mt-1">50.000₫ · 3 ngày</p>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="form-check border rounded p-3"
-                                :class="{
-                                    'border-primary bg-primary bg-opacity-10': shippingMethod === 'EXPRESS',
-                                    'opacity-50': !isHanoi
-                                }"
-                                @click="isHanoi && (shippingMethod = 'EXPRESS')"
+                            <div class="form-check border rounded p-3" :class="{
+                                'border-primary bg-primary bg-opacity-10': shippingMethod === 'EXPRESS',
+                                'opacity-50': !isHanoi
+                            }" @click="isHanoi && (shippingMethod = 'EXPRESS')"
                                 :style="isHanoi ? 'cursor:pointer' : 'cursor:not-allowed'">
-                                <input class="form-check-input" type="radio" value="EXPRESS" v-model="shippingMethod" :disabled="!isHanoi">
-                                <label class="form-check-label fw-bold" :style="isHanoi ? 'cursor:pointer' : 'cursor:not-allowed'">
+                                <input class="form-check-input" type="radio" value="EXPRESS" v-model="shippingMethod"
+                                    :disabled="!isHanoi">
+                                <label class="form-check-label fw-bold"
+                                    :style="isHanoi ? 'cursor:pointer' : 'cursor:not-allowed'">
                                     ⚡ Giao hỏa tốc
                                 </label>
                                 <p class="text-muted small mb-0 mt-1">
-                                    50.000₫ · 1 ngày làm việc
-                                    <span v-if="!isHanoi" class="text-danger d-block" style="font-size:0.7rem">Chỉ áp dụng tại Hà Nội</span>
+                                    100.000₫ · 2 giờ
+                                    <span v-if="!isHanoi" class="text-danger d-block" style="font-size:0.7rem">Chỉ áp
+                                        dụng tại Hà Nội</span>
                                 </p>
                             </div>
                         </div>
@@ -277,20 +219,16 @@
                             <span class="text-muted" style="font-size:0.72rem">🛡️ Bảo hành:</span>
                             <div class="btn-group btn-group-sm ms-1" role="group">
                                 <button v-for="opt in [
-                                    { months: 6, label: '6 tháng', sub: 'Miễn phí' },
-                                    { months: 12, label: '12 tháng', sub: '+5%' },
-                                    { months: 24, label: '24 tháng', sub: '+10%' }
-                                ]" :key="opt.months"
-                                    class="btn"
+                                    { months: 6, label: '6 tháng' },
+                                    { months: 12, label: '12 tháng' },
+                                    { months: 24, label: '24 tháng' }
+                                ]" :key="opt.months" class="btn"
                                     :class="getWarrantyMonths(item.variantId) === opt.months ? 'btn-primary' : 'btn-outline-secondary'"
-                                    style="font-size:0.68rem; padding:2px 6px"
+                                    style="font-size:0.78rem; padding:5px 12px"
                                     @click="setWarranty(item.variantId, opt.months)">
-                                    {{ opt.label }}<br><span style="font-size:0.6rem">{{ opt.sub }}</span>
+                                    {{ opt.label }}
                                 </button>
                             </div>
-                            <span v-if="getWarrantyFee(item) > 0" class="text-danger ms-2" style="font-size:0.72rem">
-                                +{{ formatPrice(getWarrantyFee(item)) }}
-                            </span>
                         </div>
                     </div>
 
@@ -322,7 +260,7 @@
                                     <span v-if="bestCouponCode && !showCouponList" class="text-primary">
                                         Đề xuất: <strong>{{ bestCouponCode }}</strong>
                                         · tiết kiệm <strong>{{ formatPrice(calcEstimatedDiscount(bestCouponEntry))
-                                        }}</strong>
+                                            }}</strong>
                                     </span>
                                     <span v-else class="text-muted">Chọn hoặc nhập mã giảm giá</span>
                                 </div>
@@ -380,7 +318,7 @@
                                                         <span v-if="uc.minOrderAmount"> · Tối thiểu {{
                                                             formatPrice(uc.minOrderAmount) }}</span>
                                                         <span v-if="uc.endDate"> · HSD {{ formatDateShort(uc.endDate)
-                                                        }}</span>
+                                                            }}</span>
                                                     </div>
                                                 </div>
                                                 <!-- Nút chọn hoặc trạng thái -->
@@ -411,11 +349,12 @@
                     </div>
                     <div v-if="warrantyTotal > 0" class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Phí bảo hành</span>
-                        <span class="text-primary">+{{ formatPrice(warrantyTotal) }}</span>
+                        <span class="text-primary">{{ formatPrice(warrantyTotal) }}</span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Phí vận chuyển
-                            <small class="text-secondary">({{ shippingMethod === 'EXPRESS' ? 'Hỏa tốc' : 'Tiêu chuẩn' }})</small>
+                            <small class="text-secondary">({{ shippingMethod === 'EXPRESS' ? 'Hỏa tốc' : 'Tiêu chuẩn'
+                                }})</small>
                         </span>
                         <span>{{ formatPrice(shippingFee) }}</span>
                     </div>
@@ -504,11 +443,85 @@
             </div>
         </div>
     </div>
+
+    <!-- ===== MODAL THÊM/SỬA ĐỊA CHỈ ===== -->
+    <div class="modal fade" id="addrModal" tabindex="-1" ref="addrModalRef">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        {{ addrFormMode === 'add' ? '✚ Thêm địa chỉ mới' : '✎ Sửa địa chỉ' }}
+                    </h5>
+                    <button type="button" class="btn-close" @click="cancelAddrForm"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Họ tên *</label>
+                            <input v-model="addrForm.fullName" type="text" class="form-control"
+                                placeholder="Họ tên người nhận">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Số điện thoại *</label>
+                            <input v-model="addrForm.phone" type="text" class="form-control" placeholder="0xxxxxxxxx"
+                                maxlength="10" @input="addrForm.phone = addrForm.phone.replace(/\D/g, '')">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">Tỉnh/Thành phố *</label>
+                            <select v-model="addrProvinceCode" class="form-select" @change="onAddrProvinceChange">
+                                <option value="">-- Chọn tỉnh/thành --</option>
+                                <option v-for="p in provinces" :key="p.Id" :value="p.Id">{{ p.Name }}</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Quận/Huyện *</label>
+                            <select v-model="addrDistrictCode" class="form-select" @change="onAddrDistrictChange"
+                                :disabled="!addrDistricts.length">
+                                <option value="">-- Chọn quận/huyện --</option>
+                                <option v-for="d in addrDistricts" :key="d.Id" :value="d.Id">{{ d.Name }}</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Phường/Xã *</label>
+                            <select v-model="addrWardCode" class="form-select" @change="onAddrWardChange"
+                                :disabled="!addrWards.length">
+                                <option value="">-- Chọn phường/xã --</option>
+                                <option v-for="w in addrWards" :key="w.Id" :value="w.Id">{{ w.Name }}</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">Địa chỉ cụ thể *</label>
+                            <input v-model="addrForm.address" type="text" class="form-control"
+                                placeholder="Số nhà, tên đường">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="addrIsDefault"
+                                    v-model="addrForm.isDefault">
+                                <label class="form-check-label" for="addrIsDefault">Đặt làm địa chỉ mặc định</label>
+                            </div>
+                        </div>
+                        <div v-if="addrFormError" class="col-12">
+                            <div class="alert alert-danger py-2 mb-0">{{ addrFormError }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" @click="cancelAddrForm">Hủy</button>
+                    <button class="btn btn-primary" @click="saveAddr" :disabled="addrSaving">
+                        <span v-if="addrSaving" class="spinner-border spinner-border-sm me-1"></span>
+                        Lưu địa chỉ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Modal } from 'bootstrap'
 import api from '../api/axios'
 import { useCartStore } from '../stores/cartStore'
 import { useAuthStore } from '../stores/authStore'
@@ -518,6 +531,9 @@ import { loadAllProvinces } from '../composables/useProvinces'
 const cartStore = useCartStore()
 const authStore = useAuthStore()
 const route = useRoute()
+const addrModalRef = ref(null)
+function showAddrModal() { Modal.getOrCreateInstance(addrModalRef.value).show() }
+function hideAddrModal() { Modal.getOrCreateInstance(addrModalRef.value).hide() }
 
 // ==================== PROVINCE CASCADE (checkout form) ====================
 const allProvinces = ref([])
@@ -569,12 +585,24 @@ function applyAddress(addr) {
     form.value.district = addr.district
     form.value.ward = addr.ward
     form.value.address = addr.address
-    // Reset cascade selects (text-based address doesn't match codes, just clear)
+    // Tìm province/district/ward theo tên để set cascade selects
     provinceCode.value = ''
     districtCode.value = ''
     wardCode.value = ''
     districts.value = []
     wards.value = []
+    const p = allProvinces.value.find(x => x.Name === addr.province)
+    if (p) {
+        provinceCode.value = p.Id
+        districts.value = p.Districts || []
+        const d = p.Districts?.find(x => x.Name === addr.district)
+        if (d) {
+            districtCode.value = d.Id
+            wards.value = d.Wards || []
+            const w = d.Wards?.find(x => x.Name === addr.ward)
+            if (w) wardCode.value = w.Id
+        }
+    }
     showAddrPanel.value = false
 }
 
@@ -588,23 +616,39 @@ function startAddAddr() {
     addrDistricts.value = []
     addrWards.value = []
     addrFormError.value = ''
+    showAddrModal()
 }
 
 function startEditAddr(addr) {
     addrFormMode.value = 'edit'
     addrEditingId.value = addr.id
     addrForm.value = { fullName: addr.fullName, phone: addr.phone, province: addr.province, district: addr.district, ward: addr.ward, address: addr.address, isDefault: addr.isDefault }
+    addrFormError.value = ''
+    // Pre-fill cascade selects from saved address name
     addrProvinceCode.value = ''
     addrDistrictCode.value = ''
     addrWardCode.value = ''
     addrDistricts.value = []
     addrWards.value = []
-    addrFormError.value = ''
+    const p = allProvinces.value.find(x => x.Name === addr.province)
+    if (p) {
+        addrProvinceCode.value = p.Id
+        addrDistricts.value = p.Districts || []
+        const d = p.Districts?.find(x => x.Name === addr.district)
+        if (d) {
+            addrDistrictCode.value = d.Id
+            addrWards.value = d.Wards || []
+            const w = d.Wards?.find(x => x.Name === addr.ward)
+            if (w) addrWardCode.value = w.Id
+        }
+    }
+    showAddrModal()
 }
 
 function cancelAddrForm() {
     addrFormMode.value = 'hidden'
     addrFormError.value = ''
+    hideAddrModal()
 }
 
 async function onAddrProvinceChange() {
@@ -656,7 +700,9 @@ async function saveAddr() {
             await api.put(`/users/me/addresses/${addrEditingId.value}`, payload)
         }
         await fetchAddresses()
-        cancelAddrForm()
+        hideAddrModal()
+        addrFormMode.value = 'hidden'
+        addrFormError.value = ''
     } catch (e) {
         addrFormError.value = e.response?.data?.message || 'Không thể lưu địa chỉ'
     } finally {
@@ -741,7 +787,7 @@ const warrantyTotal = computed(() =>
 // ==================== SHIPPING ====================
 const shippingMethod = ref('STANDARD')
 const isHanoi = computed(() => form.value.province.toLowerCase().includes('hà nội'))
-const shippingFee = computed(() => shippingMethod.value === 'EXPRESS' ? 50_000 : 30_000)
+const shippingFee = computed(() => shippingMethod.value === 'EXPRESS' ? 100_000 : 50_000)
 
 const submitting = ref(false)
 const pendingVnpayOrder = ref(null)
@@ -972,8 +1018,8 @@ async function selectMyCoupon(code) {
 }
 
 onMounted(async () => {
-    loadProvinces()
-    fetchAddresses()
+    await loadProvinces()
+    await fetchAddresses()
 
     // Chỉ fetch cart nếu không phải buy-now mode
     if (!isBuyNow.value) {
@@ -1147,8 +1193,15 @@ function formatDateShort(d) {
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
 }
-.addr-card:hover { border-color: #0d6efd; }
-.addr-card.addr-selected { border-color: #0d6efd; background: rgba(13,110,253,0.04); }
+
+.addr-card:hover {
+    border-color: #0d6efd;
+}
+
+.addr-card.addr-selected {
+    border-color: #0d6efd;
+    background: rgba(13, 110, 253, 0.04);
+}
 
 .addr-action-btn {
     font-size: 0.72rem;
@@ -1163,8 +1216,8 @@ function formatDateShort(d) {
 }
 
 .addr-selected-preview {
-    background: rgba(13,110,253,0.05);
-    border: 1px solid rgba(13,110,253,0.2);
+    background: rgba(13, 110, 253, 0.05);
+    border: 1px solid rgba(13, 110, 253, 0.2);
     border-radius: 8px;
     padding: 10px 12px;
 }

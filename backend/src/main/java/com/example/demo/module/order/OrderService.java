@@ -130,7 +130,7 @@ public class OrderService {
 
         String resolvedShipping = (shippingMethod != null && shippingMethod.equals("EXPRESS")) ? "EXPRESS" : "STANDARD";
         BigDecimal shippingFee = resolvedShipping.equals("EXPRESS")
-                ? BigDecimal.valueOf(50_000) : BigDecimal.valueOf(30_000);
+                ? BigDecimal.valueOf(100_000) : BigDecimal.valueOf(50_000);
 
         // Áp mã giảm giá
         BigDecimal discount = BigDecimal.ZERO;
@@ -564,7 +564,7 @@ public class OrderService {
         BigDecimal subtotal = item.getSubtotal();
         String resolvedShipping = (shippingMethod != null && shippingMethod.equals("EXPRESS")) ? "EXPRESS" : "STANDARD";
         BigDecimal shippingFee = resolvedShipping.equals("EXPRESS")
-                ? BigDecimal.valueOf(50_000) : BigDecimal.valueOf(30_000);
+                ? BigDecimal.valueOf(100_000) : BigDecimal.valueOf(50_000);
 
         // Áp mã giảm giá
         List<OrderItem> singleItemList = new java.util.ArrayList<>();

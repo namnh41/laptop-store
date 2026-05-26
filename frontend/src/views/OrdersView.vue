@@ -120,16 +120,7 @@
 
                 <!-- Items list -->
                 <div class="order-items">
-                    <div v-for="item in order.items" :key="item.id"
-                        class="item-row"
-                        :class="{ 'item-selected': returningOrderId === order.id && selectedItemIds.includes(item.id) }">
-
-                        <!-- Checkbox (return mode) -->
-                        <div v-if="returningOrderId === order.id && returnType === 'PARTIAL'"
-                            class="item-check">
-                            <input type="checkbox" class="form-check-input"
-                                :value="item.id" v-model="selectedItemIds">
-                        </div>
+                    <div v-for="item in order.items" :key="item.id" class="item-row">
 
                         <!-- Item info -->
                         <div class="item-info flex-grow-1">
@@ -151,7 +142,7 @@
                         </div>
 
                         <!-- Review button per item -->
-                        <div v-if="returningOrderId !== order.id" class="item-actions flex-shrink-0">
+                        <div class="item-actions flex-shrink-0">
                             <button v-if="order.status === 'DELIVERED' && canStillReview(order) && eligibleItemIds.has(item.id)"
                                 class="btn btn-sm btn-warning"
                                 @click="startReview(item, order)">
@@ -167,18 +158,11 @@
                             </span>
                         </div>
 
-                        <!-- Partial return: show item amount -->
-                        <div v-if="returningOrderId === order.id && returnType === 'PARTIAL'"
-                            class="item-refund text-end flex-shrink-0">
-                            <span class="text-danger small fw-semibold">
-                                {{ formatPrice(Number(item.subtotal) + Number(item.warrantyFee || 0)) }}
-                            </span>
-                        </div>
                     </div>
                 </div>
 
                 <!-- ===== RETURN STATUS (nếu đã có yêu cầu) ===== -->
-                <div v-if="returnMap[order.id] && returningOrderId !== order.id"
+                <div v-if="returnMap[order.id]"
                     class="return-status-card mx-4 mb-3"
                     :class="returnMap[order.id].status === 'REJECTED' ? 'status-rejected'
                           : returnMap[order.id].status === 'APPROVED' ? 'status-approved' : 'status-pending'">
@@ -203,107 +187,6 @@
                     </p>
                 </div>
 
-                <!-- ===== RETURN FORM (inline) ===== -->
-                <div v-if="returningOrderId === order.id" class="return-form-panel mx-4 mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h6 class="fw-bold mb-0">🔄 Yêu cầu trả hàng</h6>
-                        <button class="btn btn-sm btn-outline-secondary" @click="cancelReturn">✕ Hủy</button>
-                    </div>
-
-                    <!-- Return type -->
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Loại trả hàng</label>
-                        <div class="d-flex gap-3">
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" value="FULL" v-model="returnType"
-                                    :id="`rt-full-${order.id}`" @change="selectedItemIds = []">
-                                <label class="form-check-label small" :for="`rt-full-${order.id}`">
-                                    Toàn bộ đơn hàng
-                                    <span class="text-danger fw-semibold ms-1">({{ formatPrice(order.total) }})</span>
-                                </label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" value="PARTIAL" v-model="returnType"
-                                    :id="`rt-partial-${order.id}`" @change="selectedItemIds = []">
-                                <label class="form-check-label small" :for="`rt-partial-${order.id}`">
-                                    Một phần (chọn sản phẩm bên trên)
-                                </label>
-                            </div>
-                        </div>
-                        <div v-if="returnType === 'PARTIAL' && selectedItemIds.length === 0"
-                            class="text-warning small mt-1">
-                            ⚠ Vui lòng tích chọn ít nhất 1 sản phẩm muốn trả
-                        </div>
-                        <div v-if="returnType === 'PARTIAL' && selectedItemIds.length > 0"
-                            class="text-success small mt-1">
-                            ✓ Đã chọn {{ selectedItemIds.length }} sản phẩm —
-                            Hoàn tiền: <strong>{{ formatPrice(partialRefundAmount(order)) }}</strong>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <!-- Lý do -->
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold">Lý do trả hàng <span class="text-danger">*</span></label>
-                            <select v-model="returnForm.reason" class="form-select form-select-sm">
-                                <option value="">-- Chọn lý do --</option>
-                                <option v-for="r in returnReasons" :key="r" :value="r">{{ r }}</option>
-                            </select>
-                        </div>
-                        <!-- Mô tả -->
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold">Mô tả chi tiết</label>
-                            <textarea v-model="returnForm.description" class="form-control form-control-sm" rows="2"
-                                placeholder="Mô tả cụ thể vấn đề..."></textarea>
-                        </div>
-                        <!-- Ảnh đính kèm -->
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold">Ảnh máy lỗi (tùy chọn)</label>
-                            <input type="file" class="form-control form-control-sm" accept="image/*"
-                                @change="onReturnImageChange">
-                            <img v-if="returnImagePreview" :src="returnImagePreview"
-                                class="mt-2 rounded border" style="max-height:80px">
-                        </div>
-                    </div>
-
-                    <!-- Bank info -->
-                    <div class="bank-info-section mb-3">
-                        <p class="small fw-semibold mb-2">🏦 Thông tin tài khoản nhận hoàn tiền</p>
-                        <div class="row g-2">
-                            <div class="col-md-4">
-                                <input v-model="returnForm.bankName" type="text"
-                                    class="form-control form-control-sm" placeholder="Tên ngân hàng (VD: Vietcombank)">
-                            </div>
-                            <div class="col-md-4">
-                                <input v-model="returnForm.bankAccountNumber" type="text"
-                                    class="form-control form-control-sm" placeholder="Số tài khoản"
-                                    @input="returnForm.bankAccountNumber = returnForm.bankAccountNumber.replace(/\D/g,'')">
-                            </div>
-                            <div class="col-md-4">
-                                <input v-model="returnForm.bankAccountName" type="text"
-                                    class="form-control form-control-sm" placeholder="Tên chủ tài khoản (IN HOA)"
-                                    style="text-transform:uppercase"
-                                    @input="returnForm.bankAccountName = returnForm.bankAccountName.toUpperCase()">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div v-if="returnError" class="alert alert-danger py-2 small mb-2">{{ returnError }}</div>
-
-                    <div class="d-flex gap-2 align-items-center">
-                        <button class="btn btn-danger btn-sm px-4" @click="submitReturn(order)"
-                            :disabled="returnSubmitting || !returnForm.reason
-                                || (returnType === 'PARTIAL' && selectedItemIds.length === 0)">
-                            <span v-if="returnSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-                            Gửi yêu cầu trả hàng
-                        </button>
-                        <button class="btn btn-outline-secondary btn-sm" @click="cancelReturn">Hủy</button>
-                        <span class="text-muted small">
-                            ⚠ Thời hạn trả: <strong>{{ returnDeadline(order) }}</strong>
-                        </span>
-                    </div>
-                </div>
-
                 <!-- ===== FOOTER ===== -->
                 <div class="order-footer">
                     <div class="d-flex align-items-center gap-2 text-muted small flex-wrap">
@@ -313,14 +196,11 @@
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="fw-bold text-danger">{{ formatPrice(order.total) }}</span>
-                        <!-- Nút mở form trả hàng -->
-                        <button v-if="canReturn(order) && !returnMap[order.id] && returningOrderId !== order.id"
-                            class="btn btn-outline-warning btn-sm"
-                            @click="startReturn(order)">
+                        <RouterLink v-if="canReturn(order) && !returnMap[order.id]"
+                            :to="`/orders/${order.orderCode}/return`"
+                            class="btn btn-outline-warning btn-sm">
                             🔄 Trả hàng
-                        </button>
-                        <RouterLink :to="`/orders/${order.orderCode}`"
-                            class="btn btn-outline-primary btn-sm">Xem chi tiết</RouterLink>
+                        </RouterLink>
                     </div>
                 </div>
             </div>
@@ -349,13 +229,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
-import { orderApi } from '../api/productApi'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '../api/axios'
 import { useAuthStore } from '../stores/authStore'
 import ReviewModal from '../components/ReviewModal.vue'
 
 const authStore = useAuthStore()
+const route = useRoute()
 
 // ==================== STATE ====================
 const orders = ref([])
@@ -372,16 +253,7 @@ const eligibleItems = ref([])
 const reviewingItem = ref(null)
 
 // Return
-const returnMap = ref({})          // orderId -> return object
-const returningOrderId = ref(null) // which order is open for return form
-const returnType = ref('FULL')     // FULL | PARTIAL
-const selectedItemIds = ref([])    // item IDs selected for partial return
-const returnForm = reactive({ reason: '', description: '', bankName: '', bankAccountNumber: '', bankAccountName: '' })
-const returnReasons = ref([])
-const returnSubmitting = ref(false)
-const returnError = ref('')
-const returnImageFile = ref(null)
-const returnImagePreview = ref(null)
+const returnMap = ref({})
 
 // ==================== TABS ====================
 const tabs = [
@@ -392,7 +264,7 @@ const tabs = [
     { key: 'DELIVERED', label: 'Đã giao' },
     { key: 'REVIEW_NEEDED', label: 'Cần đánh giá' },
     { key: 'CANCELLED', label: 'Đã huỷ' },
-    { key: 'RETURNED', label: 'Đã trả hàng' },
+    { key: 'RETURNED', label: 'Trả hàng' },
 ]
 
 const tabCounts = ref({})
@@ -407,10 +279,13 @@ const statusOrder = ['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED']
 
 // ==================== LIFECYCLE ====================
 onMounted(async () => {
+    const tabFromQuery = route.query.tab
+    if (tabFromQuery && tabs.some(t => t.key === tabFromQuery)) {
+        activeTab.value = tabFromQuery
+    }
+    await fetchReturns()
     fetchOrders()
-    fetchReturns()
-    fetchReturnReasons()
-    await fetchEligible()   // wait so REVIEW_NEEDED count is accurate
+    await fetchEligible()
     fetchTabCounts()
 })
 onUnmounted(() => { if (countdownTimer) clearInterval(countdownTimer) })
@@ -418,14 +293,14 @@ onUnmounted(() => { if (countdownTimer) clearInterval(countdownTimer) })
 // ==================== FETCH ====================
 async function fetchOrders() {
     loading.value = true
-    cancelReturn()
     try {
         const isReviewTab = activeTab.value === 'REVIEW_NEEDED'
+        const isReturnedTab = activeTab.value === 'RETURNED'
         const params = {
-            page: isReviewTab ? 0 : currentPage.value,
-            size: isReviewTab ? 200 : 10,
+            page: (isReviewTab || isReturnedTab) ? 0 : currentPage.value,
+            size: (isReviewTab || isReturnedTab) ? 200 : 10,
         }
-        if (!isReviewTab && activeTab.value !== 'ALL') params.status = activeTab.value
+        if (!isReviewTab && !isReturnedTab && activeTab.value !== 'ALL') params.status = activeTab.value
         if (isReviewTab) params.status = 'DELIVERED'
 
         const res = await api.get('/orders/my', { params })
@@ -434,6 +309,9 @@ async function fetchOrders() {
 
         if (isReviewTab) {
             list = list.filter(orderHasEligibleReview)
+            totalPages.value = 0
+        } else if (isReturnedTab) {
+            list = list.filter(o => o.status === 'RETURNED' || returnMap.value[o.id])
             totalPages.value = 0
         } else {
             totalPages.value = data.totalPages || 0
@@ -449,8 +327,7 @@ async function fetchEligible() {
     if (!authStore.isLoggedIn || authStore.isAdminOrStaff) return
     try {
         const res = await api.get('/reviews/eligible')
-        const items = res.data.data || []
-        eligibleItems.value = items
+        eligibleItems.value = res.data.data || []
     } catch { }
 }
 
@@ -464,13 +341,6 @@ async function fetchReturns() {
     } catch { }
 }
 
-async function fetchReturnReasons() {
-    try {
-        const res = await api.get('/returns/reasons')
-        returnReasons.value = res.data.data || []
-    } catch { }
-}
-
 async function fetchTabCounts() {
     if (!authStore.isLoggedIn) return
     try {
@@ -480,6 +350,9 @@ async function fetchTabCounts() {
         for (const o of all) counts[o.status] = (counts[o.status] || 0) + 1
         counts['REVIEW_NEEDED'] = all.filter(o =>
             o.status === 'DELIVERED' && orderHasEligibleReview(o)
+        ).length || undefined
+        counts['RETURNED'] = all.filter(o =>
+            o.status === 'RETURNED' || returnMap.value[o.id]
         ).length || undefined
         tabCounts.value = counts
     } catch { }
@@ -499,11 +372,10 @@ function orderHasEligibleReview(order) {
     return order.items?.some(item => eligibleItemIds.value.has(item.id))
 }
 
-// Parse Java LocalDateTime safely (handles both ISO string and nanosecond variants)
 function parseDate(d) {
     if (!d) return null
     if (Array.isArray(d)) return new Date(d[0], d[1] - 1, d[2], d[3] || 0, d[4] || 0, d[5] || 0)
-    const str = String(d).replace(/(\.\d{3})\d+/, '$1')  // truncate nanoseconds
+    const str = String(d).replace(/(\.\d{3})\d+/, '$1')
     const dt = new Date(str)
     return isNaN(dt.getTime()) ? null : dt
 }
@@ -511,7 +383,7 @@ function parseDate(d) {
 function canStillReview(order) {
     if (order.status !== 'DELIVERED') return false
     const updated = parseDate(order.updatedAt)
-    if (!updated) return true  // if date missing, assume still within window
+    if (!updated) return true
     const deadline = new Date(updated)
     deadline.setDate(deadline.getDate() + 15)
     return new Date() <= deadline
@@ -529,6 +401,7 @@ function startReview(item, order) {
 async function onReviewDone() {
     reviewingItem.value = null
     await fetchEligible()
+    if (activeTab.value === 'REVIEW_NEEDED') fetchOrders()
 }
 
 // ==================== RETURN ====================
@@ -541,84 +414,12 @@ function canReturn(order) {
     return new Date() <= deadline
 }
 
-function returnDeadline(order) {
-    const updated = parseDate(order.updatedAt) || new Date()
-    const d = new Date(updated)
-    d.setDate(d.getDate() + 7)
-    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+function retLabel(s) {
+    return { PENDING: 'Chờ duyệt trả', PROCESSING: 'Đang xử lý', APPROVED: 'Đã hoàn tiền', REJECTED: 'Trả hàng bị từ chối' }[s] || s
 }
 
-function partialRefundAmount(order) {
-    if (!order?.items) return 0
-    return order.items
-        .filter(item => selectedItemIds.value.includes(item.id))
-        .reduce((sum, item) => sum + Number(item.subtotal) + Number(item.warrantyFee || 0), 0)
-}
-
-function startReturn(order) {
-    returningOrderId.value = order.id
-    returnType.value = 'FULL'
-    selectedItemIds.value = []
-    Object.assign(returnForm, { reason: '', description: '', bankName: '', bankAccountNumber: '', bankAccountName: '' })
-    returnError.value = ''
-    returnImageFile.value = null
-    returnImagePreview.value = null
-}
-
-function cancelReturn() {
-    returningOrderId.value = null
-    returnType.value = 'FULL'
-    selectedItemIds.value = []
-    returnError.value = ''
-    returnImageFile.value = null
-    returnImagePreview.value = null
-}
-
-function onReturnImageChange(e) {
-    const file = e.target.files[0]
-    if (!file) return
-    returnImageFile.value = file
-    returnImagePreview.value = URL.createObjectURL(file)
-}
-
-async function submitReturn(order) {
-    if (!returnForm.reason) { returnError.value = 'Vui lòng chọn lý do trả hàng'; return }
-    if (returnType.value === 'PARTIAL' && selectedItemIds.value.length === 0) {
-        returnError.value = 'Vui lòng chọn ít nhất 1 sản phẩm muốn trả'
-        return
-    }
-    returnSubmitting.value = true
-    returnError.value = ''
-    try {
-        const payload = {
-            orderId: order.id,
-            reason: returnForm.reason,
-            description: returnForm.description || null,
-            bankName: returnForm.bankName || null,
-            bankAccountNumber: returnForm.bankAccountNumber || null,
-            bankAccountName: returnForm.bankAccountName || null,
-            orderItemIds: returnType.value === 'PARTIAL' ? [...selectedItemIds.value] : null,
-        }
-        const res = await api.post('/returns', payload)
-        const returnId = res.data.data.id
-
-        // Upload ảnh nếu có
-        if (returnImageFile.value) {
-            const fd = new FormData()
-            fd.append('file', returnImageFile.value)
-            await api.post(`/returns/${returnId}/upload-image`, fd, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            })
-        }
-
-        cancelReturn()
-        await fetchReturns()
-        await fetchTabCounts()
-    } catch (e) {
-        returnError.value = e.response?.data?.message || 'Không thể gửi yêu cầu trả hàng'
-    } finally {
-        returnSubmitting.value = false
-    }
+function retBadge(s) {
+    return { PENDING: 'bg-warning text-dark', PROCESSING: 'bg-info text-dark', APPROVED: 'bg-success', REJECTED: 'bg-danger' }[s] || 'bg-secondary'
 }
 
 // ==================== ORDER ACTIONS ====================
@@ -709,14 +510,6 @@ function statusBadge(s) {
     return { PENDING: 'bg-warning text-dark', CONFIRMED: 'bg-info text-dark', SHIPPING: 'bg-primary', DELIVERED: 'bg-success', CANCELLED: 'bg-danger', RETURNED: 'bg-secondary' }[s] || 'bg-secondary'
 }
 
-function retLabel(s) {
-    return { PENDING: 'Chờ duyệt trả', PROCESSING: 'Đang xử lý', APPROVED: 'Đã hoàn tiền', REJECTED: 'Trả hàng bị từ chối' }[s] || s
-}
-
-function retBadge(s) {
-    return { PENDING: 'bg-warning text-dark', PROCESSING: 'bg-info text-dark', APPROVED: 'bg-success', REJECTED: 'bg-danger' }[s] || 'bg-secondary'
-}
-
 function paymentLabel(m) {
     return { COD: 'COD', BANK_TRANSFER: 'Chuyển khoản', VNPAY: 'VNPay', MOMO: 'MoMo' }[m] || m
 }
@@ -761,6 +554,7 @@ function estimatedDelivery(order) {
     margin-bottom: -2px;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
     transition: all 0.15s;
     border-radius: 4px 4px 0 0;
     position: relative;
