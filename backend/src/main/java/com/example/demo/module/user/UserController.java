@@ -158,9 +158,9 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(users));
     }
 
-    // GET /users/customers  (Admin quản lý khách hàng)
+    // GET /users/customers  (Admin/Staff quản lý khách hàng)
     @GetMapping("/customers")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Page<UserResponse>>> getCustomers(
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,

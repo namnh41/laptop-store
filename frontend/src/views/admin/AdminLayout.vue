@@ -15,7 +15,7 @@
             <!-- Menu -->
             <nav class="flex-grow-1 py-2 overflow-auto">
                 <ul class="nav flex-column gap-1 px-2">
-                    <li v-for="item in menuItems" :key="item.name">
+                    <li v-for="item in visibleMenuItems" :key="item.name">
                         <!-- Group label -->
                         <div v-if="item.type === 'label'" class="text-muted small px-2 pt-3 pb-1 text-uppercase"
                             style="font-size: 0.7rem; letter-spacing: 0.08em">
@@ -76,9 +76,9 @@ import { useAuthStore } from '../../stores/authStore'
 const route = useRoute()
 const authStore = useAuthStore()
 
-const menuItems = [
+const allMenuItems = [
     { type: 'label', label: 'Tổng quan' },
-    { icon: '📊', label: 'Dashboard', to: '/admin', name: 'AdminDashboard' },
+    { icon: '📊', label: 'Dashboard', to: '/admin', name: 'AdminDashboard', adminOnly: true },
 
     { type: 'label', label: 'Quản lý' },
     { icon: '📦', label: 'Đơn hàng', to: '/admin/orders', name: 'AdminOrders' },
@@ -87,10 +87,15 @@ const menuItems = [
 
     { type: 'label', label: 'Hệ thống' },
     { icon: '👤', label: 'Khách hàng', to: '/admin/customers', name: 'AdminCustomers' },
-    { icon: '🎫', label: 'Mã giảm giá', to: '/admin/coupons', name: 'AdminCoupons' },
+    { icon: '🎫', label: 'Mã giảm giá', to: '/admin/coupons', name: 'AdminCoupons', adminOnly: true },
     { icon: '🔄', label: 'Trả hàng', to: '/admin/returns', name: 'AdminReturns' },
-    { icon: '👔', label: 'Nhân viên', to: '/admin/staff', name: 'AdminStaff' },
+    { icon: '👔', label: 'Nhân viên', to: '/admin/staff', name: 'AdminStaff', adminOnly: true },
 ]
+
+const visibleMenuItems = computed(() => {
+    if (authStore.isAdmin) return allMenuItems
+    return allMenuItems.filter(item => !item.adminOnly)
+})
 
 const titleMap = {
     '/admin': { title: 'Dashboard', breadcrumb: 'Tổng quan hệ thống' },

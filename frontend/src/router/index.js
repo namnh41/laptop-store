@@ -26,16 +26,16 @@ const routes = [
         component: () => import('../views/admin/AdminLayout.vue'),
         meta: { requiresAdmin: true },
         children: [
-            { path: '', name: 'AdminDashboard', component: () => import('../views/admin/AdminDashboard.vue') },
+            { path: '', name: 'AdminDashboard', component: () => import('../views/admin/AdminDashboard.vue'), meta: { staffRestricted: true } },
             { path: 'orders', name: 'AdminOrders', component: () => import('../views/admin/AdminOrders.vue') },
             { path: 'products', name: 'AdminProducts', component: () => import('../views/admin/AdminProducts.vue') },
             { path: 'products/:id', name: 'AdminProductDetail', component: () => import('../views/admin/AdminProductDetail.vue') },
             { path: 'brands-categories', name: 'AdminBrandsCategories', component: () => import('../views/admin/AdminBrandsCategories.vue') },
-            { path: 'coupons', name: 'AdminCoupons', component: () => import('../views/admin/AdminCoupons.vue') },
+            { path: 'coupons', name: 'AdminCoupons', component: () => import('../views/admin/AdminCoupons.vue'), meta: { staffRestricted: true } },
             { path: 'serials', name: 'AdminSerials', component: () => import('../views/admin/AdminSerials.vue') },
             { path: 'customers', name: 'AdminCustomers', component: () => import('../views/admin/AdminCustomers.vue') },
             { path: 'returns', name: 'AdminReturns', component: () => import('../views/admin/AdminReturns.vue') },
-            { path: 'staff', name: 'AdminStaff', component: () => import('../views/admin/AdminStaff.vue') },
+            { path: 'staff', name: 'AdminStaff', component: () => import('../views/admin/AdminStaff.vue'), meta: { staffRestricted: true } },
         ]
     },
 
@@ -62,6 +62,8 @@ router.beforeEach((to, from, next) => {
         next({ name: 'Login', query: { redirect: to.fullPath } })
     } else if (to.meta.requiresAdmin && !authStore.isAdminOrStaff) {
         next({ name: 'Home' })
+    } else if (to.meta.staffRestricted && authStore.isStaff) {
+        next({ name: 'AdminOrders' })
     } else if (to.meta.guestOnly && authStore.isLoggedIn) {
         next({ name: 'Home' })
     } else {

@@ -45,8 +45,6 @@
                             <td>
                                 <div class="d-flex gap-1">
                                     <button class="btn btn-sm btn-outline-primary" @click="openEdit(u)">Sửa</button>
-                                    <button class="btn btn-sm btn-outline-secondary" @click="resetPassword(u)"
-                                        :disabled="isSelf(u)" title="Đặt lại mật khẩu">🔑</button>
                                     <button v-if="!isSelf(u)" class="btn btn-sm btn-outline-danger"
                                         @click="deleteStaff(u)">Xóa</button>
                                 </div>
