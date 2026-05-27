@@ -83,14 +83,23 @@ public class ReturnController {
         BigDecimal refundAmount;
         String returnedItemIds = null;
         if (req.orderItemIds != null && !req.orderItemIds.isEmpty()) {
-            // Trả 1 phần: tính tổng subtotal + warrantyFee của các items được chọn
-            refundAmount = order.getItems().stream()
+            // Partial return: subtotal already includes warrantyFee
+            BigDecimal selectedTotal = order.getItems().stream()
                     .filter(item -> req.orderItemIds.contains(item.getId()))
-                    .map(item -> item.getSubtotal().add(item.getWarrantyFee()))
+                    .map(com.example.demo.module.order.OrderItem::getSubtotal)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
+            // Deduct proportional discount
+            BigDecimal orderSubtotal = order.getSubtotal() != null ? order.getSubtotal() : BigDecimal.ZERO;
+            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            if (discount.compareTo(BigDecimal.ZERO) > 0 && orderSubtotal.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal ratio = selectedTotal.divide(orderSubtotal, 6, java.math.RoundingMode.HALF_UP);
+                selectedTotal = selectedTotal.subtract(discount.multiply(ratio).setScale(0, java.math.RoundingMode.HALF_UP));
+            }
+            refundAmount = selectedTotal.max(BigDecimal.ZERO);
             returnedItemIds = req.orderItemIds.stream()
                     .map(String::valueOf).collect(Collectors.joining(","));
         } else {
+            // Full return: use order.total which includes shippingFee, warranty, minus discount
             refundAmount = order.getTotal();
         }
 
@@ -193,7 +202,7 @@ public class ReturnController {
         ret.setHandledBy(currentUser);
         returnRepository.save(ret);
 
-        if ("APPROVED".equals(req.status)) {
+        if ("REFUNDED".equals(req.status)) {
             Order order = ret.getOrder();
             order.setStatus(Order.OrderStatus.RETURNED);
             orderRepository.save(order);
@@ -223,6 +232,31 @@ public class ReturnController {
         dto.createdAt = r.getCreatedAt();
         dto.handledBy = r.getHandledBy() != null ? r.getHandledBy().getFullName() : null;
         dto.orderTotal = r.getOrder().getTotal();
+
+        // Populate returned items with serialNumbers
+        var allItems = r.getOrder().getItems();
+        if (allItems != null) {
+            java.util.Set<Long> returnedIds = null;
+            if (r.getReturnedItemIds() != null) {
+                returnedIds = java.util.Arrays.stream(r.getReturnedItemIds().split(","))
+                        .map(String::trim).map(Long::parseLong)
+                        .collect(java.util.stream.Collectors.toSet());
+            }
+            final java.util.Set<Long> finalReturnedIds = returnedIds;
+            dto.returnedItems = allItems.stream()
+                    .filter(item -> finalReturnedIds == null || finalReturnedIds.contains(item.getId()))
+                    .map(item -> {
+                        OrderItemDto itemDto = new OrderItemDto();
+                        itemDto.id = item.getId();
+                        itemDto.laptopName = item.getLaptopName();
+                        itemDto.variantInfo = item.getVariantInfo();
+                        itemDto.quantity = item.getQuantity();
+                        itemDto.subtotal = item.getSubtotal();
+                        itemDto.serialNumber = item.getSerialNumber();
+                        itemDto.warrantyMonths = item.getWarrantyMonths();
+                        return itemDto;
+                    }).collect(java.util.stream.Collectors.toList());
+        }
         return dto;
     }
 
@@ -245,8 +279,18 @@ public class ReturnController {
     }
 
     public static class UpdateStatusRequest {
-        public String status; // APPROVED, REJECTED, PROCESSING
+        public String status; // ACCEPTED, RECEIVED, REFUNDED, REJECTED
         public String note;
+    }
+
+    public static class OrderItemDto {
+        public Long id;
+        public String laptopName;
+        public String variantInfo;
+        public Integer quantity;
+        public BigDecimal subtotal;
+        public String serialNumber;
+        public Integer warrantyMonths;
     }
 
     public static class ReturnResponse {
@@ -269,5 +313,6 @@ public class ReturnController {
         public String note;
         public String handledBy;
         public LocalDateTime createdAt;
+        public List<OrderItemDto> returnedItems;
     }
 }

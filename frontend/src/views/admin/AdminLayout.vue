@@ -87,7 +87,6 @@ const menuItems = [
 
     { type: 'label', label: 'Hệ thống' },
     { icon: '👤', label: 'Khách hàng', to: '/admin/customers', name: 'AdminCustomers' },
-    { icon: '👥', label: 'Người dùng', to: '/admin/users', name: 'AdminUsers' },
     { icon: '🎫', label: 'Mã giảm giá', to: '/admin/coupons', name: 'AdminCoupons' },
     { icon: '🔄', label: 'Trả hàng', to: '/admin/returns', name: 'AdminReturns' },
     { icon: '👔', label: 'Nhân viên', to: '/admin/staff', name: 'AdminStaff' },

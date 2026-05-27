@@ -24,4 +24,9 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     @Query("SELECT COUNT(r) FROM Review r WHERE r.laptop.id = :laptopId AND r.status = 'VISIBLE'")
     Long countVisible(@Param("laptopId") Long laptopId);
+
+    @Query("SELECT r.rating, COUNT(r) FROM Review r WHERE r.laptop.id = :laptopId AND r.status = 'VISIBLE' GROUP BY r.rating")
+    List<Object[]> countByRating(@Param("laptopId") Long laptopId);
+
+    Page<Review> findByLaptopIdAndStatusAndRatingOrderByCreatedAtDesc(Long laptopId, String status, Integer rating, Pageable pageable);
 }

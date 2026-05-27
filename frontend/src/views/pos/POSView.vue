@@ -262,23 +262,6 @@
                         </button>
                     </div>
 
-                    <!-- VNPay: tạo link thanh toán -->
-                    <div v-if="paymentMethod === 'VNPAY' && cart.length > 0" class="pos-vnpay-wrap">
-                        <p class="pos-vnpay-desc">Tạo link thanh toán VNPay rồi gửi cho khách hoặc mở trực tiếp</p>
-                        <button class="pos-vnpay-btn" :disabled="generatingVnpay" @click="createVnpayLink">
-                            <span v-if="generatingVnpay">Đang tạo...</span>
-                            <span v-else>💳 Tạo link thanh toán VNPay</span>
-                        </button>
-                        <div v-if="vnpayUrl" class="pos-vnpay-link-wrap">
-                            <a :href="vnpayUrl" target="_blank" class="pos-vnpay-open">
-                                🔗 Mở trang thanh toán
-                            </a>
-                            <button class="pos-vnpay-copy" @click="copyVnpayUrl">
-                                {{ copied ? '✓ Đã copy' : '📋 Copy link' }}
-                            </button>
-                        </div>
-                    </div>
-
                     <!-- VietQR cho BANK_TRANSFER -->
                     <div v-if="paymentMethod === 'BANK_TRANSFER' && cart.length > 0" class="pos-qr-wrap mt-2">
                         <img :src="vietQRUrl(finalAmount, 'Thanh toan BRIX')" alt="VietQR" class="pos-qr-img">
@@ -290,29 +273,6 @@
                         </div>
                     </div>
 
-                    <!-- Thanh toán kết hợp: tiền mặt + chuyển khoản -->
-                    <div v-if="paymentMethod === 'SPLIT'" class="pos-split-payment">
-                        <div class="pos-split-row">
-                            <label>💵 Tiền mặt</label>
-                            <input :value="splitCashDisplay" type="text" class="pos-input pos-split-input"
-                                placeholder="0 ₫" @input="onSplitCashInput" @focus="$event.target.select()">
-                        </div>
-                        <div class="pos-split-row pos-split-transfer">
-                            <label>🏦 Chuyển khoản</label>
-                            <span class="pos-split-amount">{{ formatPrice(splitTransfer) }}</span>
-                        </div>
-                        <div v-if="splitTransfer > 0" class="pos-qr-wrap">
-                            <img :src="vietQRUrl(splitTransfer, 'Thanh toan ' + (currentTab.value.orderCode || 'BRIX'))"
-                                alt="VietQR" class="pos-qr-img">
-                            <div class="pos-qr-info">
-                                <div class="pos-qr-bank">{{ BANK_ID }}</div>
-                                <div class="pos-qr-account">{{ BANK_ACCOUNT }}</div>
-                                <div class="pos-qr-name">{{ ACCOUNT_NAME }}</div>
-                                <div class="pos-qr-amount">{{ formatPrice(splitTransfer) }}</div>
-                            </div>
-                        </div>
-
-                    </div>
 
 
                 </div>
@@ -417,7 +377,10 @@
                     <div class="pos-form-group">
                         <label>Số điện thoại *</label>
                         <input v-model="customerForm.phone" class="pos-input" placeholder="0912345678"
+                            maxlength="10" @input="customerForm.phone = customerForm.phone.replace(/\D/g,'')"
                             @blur="lookupByPhone">
+                        <small v-if="customerForm.phone && !isValidPhone(customerForm.phone)"
+                            class="pos-error">SĐT phải 10 số, bắt đầu 03x-09x</small>
                     </div>
                     <div class="pos-form-group">
                         <label>Họ tên *</label>
@@ -628,9 +591,6 @@ const currentTime = ref('')
 const paymentMethods = [
     { value: 'CASH', label: 'Tiền mặt', icon: '💵' },
     { value: 'BANK_TRANSFER', label: 'Chuyển khoản', icon: '🏦' },
-    { value: 'SPLIT', label: 'Kết hợp', icon: '💰' },
-    { value: 'VNPAY', label: 'VNPay', icon: '💳' },
-    { value: 'MOMO', label: 'MoMo', icon: '📱' },
 ]
 
 // ===== VIETQR CONFIG — sửa theo tài khoản thực tế =====
@@ -1120,9 +1080,16 @@ async function lookupByPhone() {
     } catch (e) { console.error(e) }
 }
 
+function isValidPhone(p) {
+    return /^0[3-9]\d{8}$/.test(p.replace(/[\s-]/g, ''))
+}
+
 async function saveCustomer() {
     if (!customerForm.value.phone || !customerForm.value.fullName) {
         customerFormError.value = 'Vui lòng nhập SĐT và họ tên'; return
+    }
+    if (!isValidPhone(customerForm.value.phone)) {
+        customerFormError.value = 'SĐT không hợp lệ (phải 10 số, bắt đầu bằng 03x-09x)'; return
     }
     savingCustomer.value = true
     customerFormError.value = ''

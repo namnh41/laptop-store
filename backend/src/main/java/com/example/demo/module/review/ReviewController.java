@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/reviews")
@@ -29,12 +30,19 @@ public class ReviewController {
         return ResponseEntity.ok(ApiResponse.success("Đánh giá thành công", toReviewResponse(review)));
     }
 
-    // GET /reviews/laptop/{laptopId} — public
+    // GET /reviews/laptop/{laptopId} — public, hỗ trợ lọc theo rating
     @GetMapping("/laptop/{laptopId}")
     public ResponseEntity<ApiResponse<Page<ReviewResponse>>> getLaptopReviews(
             @PathVariable Long laptopId,
-            @RequestParam(defaultValue = "0") int page) {
-        return ResponseEntity.ok(ApiResponse.success(reviewService.getLaptopReviews(laptopId, page)));
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer rating) {
+        return ResponseEntity.ok(ApiResponse.success(reviewService.getLaptopReviews(laptopId, page, rating)));
+    }
+
+    // GET /reviews/laptop/{laptopId}/stats — thống kê phân bố sao
+    @GetMapping("/laptop/{laptopId}/stats")
+    public ResponseEntity<ApiResponse<ReviewStatsResponse>> getLaptopStats(@PathVariable Long laptopId) {
+        return ResponseEntity.ok(ApiResponse.success(reviewService.getLaptopStats(laptopId)));
     }
 
     // GET /reviews/my — đánh giá của tôi
@@ -66,6 +74,12 @@ public class ReviewController {
     }
 
     // ---------- DTOs ----------
+
+    public static class ReviewStatsResponse {
+        public Double avgRating;
+        public Long reviewCount;
+        public Map<Integer, Long> distribution;
+    }
 
     public static class CreateReviewRequest {
         public Long orderItemId;

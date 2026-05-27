@@ -21,18 +21,20 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Page<Order> findByStatusOrderByCreatedAtDesc(Order.OrderStatus status, Pageable pageable);
 
-    // Admin search: filter theo status + keyword (mã đơn, tên, SĐT)
+    // Admin search: filter theo status + channel + shippingMethod + keyword
     @Query("SELECT o FROM Order o WHERE " +
             "(:status IS NULL OR o.status = :status) AND " +
             "(:channel IS NULL OR o.channel = :channel OR (:channel = 'ONLINE' AND o.channel IS NULL)) AND " +
+            "(:shippingMethod IS NULL OR o.shippingMethod = :shippingMethod) AND " +
             "(:keyword IS NULL OR (" +
             " LOWER(o.orderCode) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
             " LOWER(o.recipientName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
             " o.recipientPhone LIKE CONCAT('%', :keyword, '%')))")
     Page<Order> searchOrders(
-            @Param("status")  Order.OrderStatus status,
-            @Param("channel") String channel,
-            @Param("keyword") String keyword,
+            @Param("status")         Order.OrderStatus status,
+            @Param("channel")        String channel,
+            @Param("shippingMethod") String shippingMethod,
+            @Param("keyword")        String keyword,
             Pageable pageable
     );
 
@@ -40,6 +42,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long countByStatus(Order.OrderStatus status);
 
     long countByUserId(Long userId);
+
+    @Query("SELECT COALESCE(SUM(o.total), 0) FROM Order o WHERE o.user.id = :userId AND o.status = 'DELIVERED'")
+    java.math.BigDecimal sumTotalByUserId(@Param("userId") Long userId);
+
+    @Query("SELECT COALESCE(SUM(o.total), 0) FROM Order o WHERE o.status = 'DELIVERED'")
+    java.math.BigDecimal sumTotalRevenue();
 
     // Lấy số thứ tự lớn nhất trong ngày (để tránh trùng sau restart)
     @Query("SELECT MAX(o.orderCode) FROM Order o WHERE o.orderCode LIKE :prefix")

@@ -24,7 +24,11 @@
                         </thead>
                         <tbody>
                             <tr v-for="brand in brands" :key="brand.id">
-                                <td class="fw-bold">{{ brand.name }}</td>
+                                <td class="fw-bold d-flex align-items-center gap-2">
+                                    <img v-if="brand.logoUrl" :src="brand.logoUrl" :alt="brand.name"
+                                        style="height:20px;width:20px;object-fit:contain">
+                                    {{ brand.name }}
+                                </td>
                                 <td class="text-muted small">{{ brand.slug }}</td>
                                 <td>
                                     <div class="d-flex gap-1">
@@ -106,7 +110,19 @@
                             <label class="form-label fw-bold">Slug</label>
                             <input v-model="brandForm.slug" class="form-control bg-light" readonly>
                         </div>
-                        <div v-if="brandError" class="alert alert-danger py-2 small">{{ brandError }}</div>
+                        <!-- <div class="mb-3">
+                            <label class="form-label fw-bold">URL Logo</label>
+                            <input v-model="brandForm.logoUrl" class="form-control"
+                                placeholder="https://cdn.simpleicons.org/dell/000000">
+                            <div class="form-text">Để trống sẽ tự dùng Simple Icons theo slug. <a
+                                    href="https://simpleicons.org" target="_blank">Tìm icon tại simpleicons.org</a>
+                            </div>
+                            <div v-if="brandForm.logoUrl" class="mt-2">
+                                <img :src="brandForm.logoUrl" alt="preview"
+                                    style="height:32px;object-fit:contain;border:1px solid #dee2e6;padding:4px;border-radius:4px">
+                            </div>
+                        </div>
+                        <div v-if="brandError" class="alert alert-danger py-2 small">{{ brandError }}</div> -->
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-secondary" @click="showBrandForm = false">Hủy</button>
@@ -181,7 +197,7 @@ const savingCategory = ref(false)
 const brandError = ref('')
 const categoryError = ref('')
 
-const brandForm = ref({ name: '', slug: '' })
+const brandForm = ref({ name: '', slug: '', logoUrl: '' })
 const categoryForm = ref({ name: '', slug: '', sortOrder: 1 })
 
 onMounted(() => {
@@ -210,7 +226,7 @@ async function fetchCategories() {
 // ==================== BRAND ====================
 function openBrandForm(brand = null) {
     editingBrand.value = brand
-    brandForm.value = brand ? { name: brand.name, slug: brand.slug } : { name: '', slug: '' }
+    brandForm.value = brand ? { name: brand.name, slug: brand.slug, logoUrl: brand.logoUrl || '' } : { name: '', slug: '', logoUrl: '' }
     brandError.value = ''
     showBrandForm.value = true
 }

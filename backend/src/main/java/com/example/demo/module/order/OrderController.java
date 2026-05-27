@@ -170,13 +170,14 @@ public class OrderController {
     public ResponseEntity<ApiResponse<Page<OrderResponse>>> getAdminOrders(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String channel,
+            @RequestParam(required = false) String shippingMethod,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "10") int size) {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Order.OrderStatus orderStatus = status != null ? Order.OrderStatus.valueOf(status) : null;
-        Page<OrderResponse> orders = orderService.searchOrders(orderStatus, channel, keyword, pageable)
+        Page<OrderResponse> orders = orderService.searchOrders(orderStatus, channel, shippingMethod, keyword, pageable)
                 .map(this::toResponse);
         return ResponseEntity.ok(ApiResponse.success(orders));
     }
@@ -187,6 +188,13 @@ public class OrderController {
     public ResponseEntity<ApiResponse<Map<String, Long>>> countByStatus() {
         Map<String, Long> counts = orderService.countByStatus();
         return ResponseEntity.ok(ApiResponse.success(counts));
+    }
+
+    // GET /orders/admin/dashboard-stats
+    @GetMapping("/admin/dashboard-stats")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> dashboardStats() {
+        return ResponseEntity.ok(ApiResponse.success(orderService.dashboardStats()));
     }
 
     // GET /orders/admin/{id}  (Admin xem chi tiết đơn theo id)
@@ -293,10 +301,12 @@ public class OrderController {
             });
         }
         dto.createdAt       = order.getCreatedAt().toString();
+        dto.updatedAt       = order.getUpdatedAt() != null ? order.getUpdatedAt().toString() : null;
 
         if (order.getItems() != null) {
             dto.items = order.getItems().stream().map(item -> {
                 OrderItemResponse itemDto = new OrderItemResponse();
+                itemDto.id            = item.getId();
                 itemDto.laptopName    = item.getLaptopName();
                 itemDto.variantInfo   = item.getVariantInfo();
                 itemDto.unitPrice     = item.getUnitPrice();
@@ -398,6 +408,7 @@ public class OrderController {
         public Integer couponBrandId;
         public Integer couponCategoryId;
         public String createdAt;
+        public String updatedAt;
         public List<OrderItemResponse> items;
     }
 

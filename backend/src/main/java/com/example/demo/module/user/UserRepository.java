@@ -33,6 +33,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE MONTH(u.dateOfBirth) = :month AND DAY(u.dateOfBirth) = :day")
     List<User> findByBirthday(@Param("month") int month, @Param("day") int day);
 
+    @Query("SELECT u FROM User u WHERE u.role.name IN :names")
+    List<User> findByRoleNames(@Param("names") java.util.List<Role.RoleName> names);
+
     @Query("SELECT u FROM User u WHERE u.role.name = com.example.demo.module.user.Role.RoleName.CUSTOMER AND " +
             "(:keyword IS NULL OR :keyword = '' OR " +
             " LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +

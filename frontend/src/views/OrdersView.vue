@@ -165,7 +165,7 @@
                 <div v-if="returnMap[order.id]"
                     class="return-status-card mx-4 mb-3"
                     :class="returnMap[order.id].status === 'REJECTED' ? 'status-rejected'
-                          : returnMap[order.id].status === 'APPROVED' ? 'status-approved' : 'status-pending'">
+                          : returnMap[order.id].status === 'REFUNDED' ? 'status-approved' : 'status-pending'">
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
                         <span class="fw-semibold small">
                             🔄 Yêu cầu trả hàng
@@ -183,7 +183,13 @@
                         Ghi chú admin: {{ returnMap[order.id].note }}
                     </p>
                     <p v-if="returnMap[order.id].status === 'PENDING'" class="mb-0 small text-muted mt-1">
-                        ⏳ Đội ngũ sẽ liên hệ xử lý trong 1–2 ngày làm việc
+                        ⏳ Đang chờ duyệt — đội ngũ sẽ liên hệ trong 1–2 ngày làm việc
+                    </p>
+                    <p v-else-if="returnMap[order.id].status === 'ACCEPTED'" class="mb-0 small text-info mt-1">
+                        📦 Yêu cầu đã được chấp nhận — vui lòng gửi hàng về cửa hàng
+                    </p>
+                    <p v-else-if="returnMap[order.id].status === 'RECEIVED'" class="mb-0 small text-primary mt-1">
+                        ✅ Đã nhận hàng — đang xử lý hoàn tiền
                     </p>
                 </div>
 
@@ -193,6 +199,7 @@
                         <span>💳 {{ paymentLabel(order.paymentMethod) }}</span>
                         <span>·</span>
                         <span>{{ order.shippingMethod === 'EXPRESS' ? '⚡ Hỏa tốc' : '📦 Tiêu chuẩn' }}</span>
+                        <span v-if="order.shippingFee != null">· Ship: {{ formatPrice(order.shippingFee) }}</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="fw-bold text-danger">{{ formatPrice(order.total) }}</span>
@@ -415,11 +422,23 @@ function canReturn(order) {
 }
 
 function retLabel(s) {
-    return { PENDING: 'Chờ duyệt trả', PROCESSING: 'Đang xử lý', APPROVED: 'Đã hoàn tiền', REJECTED: 'Trả hàng bị từ chối' }[s] || s
+    return {
+        PENDING: 'Chờ duyệt',
+        ACCEPTED: 'Đã chấp nhận',
+        RECEIVED: 'Đã nhận hàng',
+        REFUNDED: 'Đã hoàn tiền',
+        REJECTED: 'Bị từ chối',
+    }[s] || s
 }
 
 function retBadge(s) {
-    return { PENDING: 'bg-warning text-dark', PROCESSING: 'bg-info text-dark', APPROVED: 'bg-success', REJECTED: 'bg-danger' }[s] || 'bg-secondary'
+    return {
+        PENDING: 'bg-warning text-dark',
+        ACCEPTED: 'bg-info text-dark',
+        RECEIVED: 'bg-primary',
+        REFUNDED: 'bg-success',
+        REJECTED: 'bg-danger',
+    }[s] || 'bg-secondary'
 }
 
 // ==================== ORDER ACTIONS ====================
@@ -524,9 +543,8 @@ function formatDate(d) {
 
 function estimatedDelivery(order) {
     if (!['CONFIRMED', 'SHIPPING'].includes(order.status)) return null
-    const days = order.shippingMethod === 'EXPRESS' ? 2 : 4
     const date = new Date(order.createdAt)
-    date.setDate(date.getDate() + days)
+    date.setDate(date.getDate() + 3)
     return date.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 </script>

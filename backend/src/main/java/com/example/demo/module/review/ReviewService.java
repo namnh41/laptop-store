@@ -8,6 +8,7 @@ import com.example.demo.module.user.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,11 +75,37 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ReviewController.ReviewResponse> getLaptopReviews(Long laptopId, int page) {
+    public Page<ReviewController.ReviewResponse> getLaptopReviews(Long laptopId, int page, Integer rating) {
+        Pageable pageable = PageRequest.of(page, 10, Sort.by("createdAt").descending());
+        if (rating != null && rating >= 1 && rating <= 5) {
+            return reviewRepository.findByLaptopIdAndStatusAndRatingOrderByCreatedAtDesc(
+                    laptopId, "VISIBLE", rating, pageable)
+                    .map(ReviewController::toReviewResponse);
+        }
         return reviewRepository.findByLaptopIdAndStatusOrderByCreatedAtDesc(
-                laptopId, "VISIBLE",
-                PageRequest.of(page, 10, Sort.by("createdAt").descending()))
+                laptopId, "VISIBLE", pageable)
                 .map(ReviewController::toReviewResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public ReviewController.ReviewStatsResponse getLaptopStats(Long laptopId) {
+        Double avg = reviewRepository.calcAvgRating(laptopId);
+        Long count = reviewRepository.countVisible(laptopId);
+        List<Object[]> dist = reviewRepository.countByRating(laptopId);
+
+        java.util.Map<Integer, Long> distribution = new java.util.LinkedHashMap<>();
+        for (int i = 5; i >= 1; i--) distribution.put(i, 0L);
+        for (Object[] row : dist) {
+            int star = ((Number) row[0]).intValue();
+            long cnt = ((Number) row[1]).longValue();
+            distribution.put(star, cnt);
+        }
+
+        ReviewController.ReviewStatsResponse resp = new ReviewController.ReviewStatsResponse();
+        resp.avgRating = avg == null ? 0.0 : Math.round(avg * 10.0) / 10.0;
+        resp.reviewCount = count == null ? 0L : count;
+        resp.distribution = distribution;
+        return resp;
     }
 
     @Transactional(readOnly = true)

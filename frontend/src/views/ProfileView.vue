@@ -44,11 +44,6 @@
                         <span>📦</span>
                         <span>Lịch sử đơn hàng</span>
                     </RouterLink>
-                    <RouterLink to="/my-returns"
-                        class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-3">
-                        <span>🔄</span>
-                        <span>Đơn trả hàng</span>
-                    </RouterLink>
                 </div>
             </div>
 

@@ -58,7 +58,9 @@
                                     <RouterLink v-for="brand in brands.slice(0, 8)" :key="brand.id"
                                         :to="`/laptops?brandId=${brand.id}`"
                                         class="mega-item" @click="closeMegaMenu">
-                                        <span class="mega-icon">{{ getBrandIcon(brand.name) }}</span>
+                                        <img :src="getBrandLogoUrl(brand)" :alt="brand.name"
+                                            class="brand-logo-img" @error="onBrandImgError">
+                                        <span class="mega-icon brand-icon-fallback" style="display:none">{{ getBrandIcon(brand.name) }}</span>
                                         {{ brand.name }}
                                     </RouterLink>
                                 </template>
@@ -178,18 +180,6 @@
                                         Đơn hàng của tôi
                                     </RouterLink>
                                 </li>
-                                <li>
-                                    <RouterLink class="dropdown-item" to="/my-returns">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-                                            fill="currentColor" viewBox="0 0 16 16" class="me-2">
-                                            <path fill-rule="evenodd"
-                                                d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z" />
-                                            <path
-                                                d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z" />
-                                        </svg>
-                                        Đơn trả hàng
-                                    </RouterLink>
-                                </li>
                                 <li v-if="authStore.isAdminOrStaff">
                                     <RouterLink class="dropdown-item" to="/admin">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
@@ -269,7 +259,10 @@
                         :to="`/laptops?brandId=${brand.id}`"
                         class="d-flex align-items-center gap-2 py-2 text-decoration-none text-white"
                         data-bs-dismiss="offcanvas">
-                        <span>{{ getBrandIcon(brand.name) }}</span> {{ brand.name }}
+                        <img :src="getBrandLogoUrl(brand)" :alt="brand.name"
+                            class="brand-logo-img" @error="onBrandImgError">
+                        <span class="brand-icon-fallback" style="display:none">{{ getBrandIcon(brand.name) }}</span>
+                        {{ brand.name }}
                     </RouterLink>
                 </template>
                 <hr class="border-secondary">
@@ -363,6 +356,17 @@ function getBrandIcon(name) {
     if (lower.includes('msi')) return '🔴'
     if (lower.includes('lg')) return '⬛'
     return '🏷️'
+}
+
+function getBrandLogoUrl(brand) {
+    if (brand.logoUrl) return brand.logoUrl
+    return `https://cdn.simpleicons.org/${brand.slug}/ffffff`
+}
+
+function onBrandImgError(e) {
+    e.target.style.display = 'none'
+    const fallback = e.target.nextElementSibling
+    if (fallback) fallback.style.display = 'inline'
 }
 
 function search() {
@@ -564,6 +568,14 @@ async function handleLogout() {
     font-size: 15px;
     width: 22px;
     text-align: center;
+    flex-shrink: 0;
+}
+
+.brand-logo-img {
+    height: 18px;
+    width: 22px;
+    object-fit: contain;
+    filter: brightness(0) invert(1);
     flex-shrink: 0;
 }
 

@@ -18,6 +18,12 @@
                         <option value="ONLINE">🌐 Online</option>
                         <option value="POS">🖥 Tại quầy</option>
                     </select>
+                    <select v-model="filterShipping" class="form-select form-select-sm" style="width:160px"
+                        @change="fetchOrders">
+                        <option value="">Tất cả vận chuyển</option>
+                        <option value="STANDARD">📦 Tiêu chuẩn</option>
+                        <option value="EXPRESS">⚡ Hỏa tốc</option>
+                    </select>
                 </div>
                 <div class="d-flex gap-2">
                     <span class="text-muted small align-self-center">Tổng: {{ totalElements }} đơn</span>
@@ -154,17 +160,25 @@
                             </div>
                             <div class="col-md-6">
                                 <div class="card bg-light border-0 p-3">
-                                    <h6 class="fw-bold mb-2">💳 Thanh toán</h6>
-                                    <p class="mb-1 small"><strong>Phương thức:</strong> {{ selectedOrder.paymentMethod
-                                        }}</p>
-                                    <p class="mb-1 small"><strong>Tổng hàng:</strong> {{
-                                        formatPrice(selectedOrder.totalAmount) }}</p>
+                                    <h6 class="fw-bold mb-2">💳 Thanh toán & Vận chuyển</h6>
+                                    <p class="mb-1 small"><strong>Thanh toán:</strong> {{ paymentLabel(selectedOrder.paymentMethod) }}</p>
+                                    <p class="mb-1 small"><strong>Vận chuyển:</strong>
+                                        <span class="badge ms-1" :class="selectedOrder.shippingMethod === 'EXPRESS' ? 'bg-warning text-dark' : 'bg-secondary'">
+                                            {{ selectedOrder.shippingMethod === 'EXPRESS' ? '⚡ Hỏa tốc' : '📦 Tiêu chuẩn' }}
+                                        </span>
+                                    </p>
+                                    <hr class="my-2">
+                                    <p class="mb-1 small"><strong>Tạm tính:</strong> {{ formatPrice(selectedOrder.subtotal) }}</p>
+                                    <p class="mb-1 small"><strong>Phí vận chuyển:</strong> {{ formatPrice(selectedOrder.shippingFee) }}</p>
+                                    <p v-if="totalWarrantyFee(selectedOrder) > 0" class="mb-1 small">
+                                        <strong>Phí bảo hành:</strong> {{ formatPrice(totalWarrantyFee(selectedOrder)) }}
+                                    </p>
                                     <p v-if="selectedOrder.discountAmount > 0" class="mb-1 small text-success">
                                         <strong>Giảm giá:</strong> -{{ formatPrice(selectedOrder.discountAmount) }}
                                         <span v-if="selectedOrder.couponCode">({{ selectedOrder.couponCode }})</span>
                                     </p>
                                     <p class="mb-0 small fw-bold text-danger">
-                                        <strong>Thanh toán:</strong> {{ formatPrice(selectedOrder.finalAmount) }}
+                                        <strong>Tổng thanh toán:</strong> {{ formatPrice(selectedOrder.finalAmount) }}
                                     </p>
                                 </div>
                             </div>
@@ -348,6 +362,7 @@ const loading = ref(false)
 const keyword = ref('')
 const filterStatus = ref('')
 const filterChannel = ref('')
+const filterShipping = ref('')
 const currentPage = ref(0)
 const totalPages = ref(0)
 const totalElements = ref(0)
@@ -391,6 +406,7 @@ async function fetchOrders() {
         if (keyword.value) params.keyword = keyword.value
         if (filterStatus.value) params.status = filterStatus.value
         if (filterChannel.value) params.channel = filterChannel.value
+        if (filterShipping.value) params.shippingMethod = filterShipping.value
         const res = await api.get('/orders/admin', { params })
         const data = res.data.data
         orders.value = data.content || []
@@ -505,6 +521,15 @@ function statusBadge(s) {
         CANCELLED: 'bg-danger',
     }
     return map[s] || 'bg-secondary'
+}
+
+function paymentLabel(m) {
+    return { COD: '💵 Tiền mặt (COD)', BANK_TRANSFER: '🏦 Chuyển khoản', VNPAY: '💳 VNPay', MOMO: '🟣 MoMo' }[m] || m
+}
+
+function totalWarrantyFee(order) {
+    if (!order?.items) return 0
+    return order.items.reduce((sum, item) => sum + (item.warrantyFee || 0), 0)
 }
 
 function paymentBadge(method) {

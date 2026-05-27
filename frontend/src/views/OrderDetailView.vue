@@ -107,7 +107,7 @@
                     </div>
                     <div class="d-flex justify-content-between text-muted small mb-1">
                         <span>Phí vận chuyển ({{ order.shippingMethod === 'EXPRESS' ? 'Hỏa tốc' : 'Tiêu chuẩn'
-                        }})</span>
+                            }})</span>
                         <span>{{ formatPrice(order.shippingFee) }}</span>
                     </div>
                     <div v-if="order.discountAmount > 0" class="d-flex justify-content-between text-success small mb-1">
@@ -153,7 +153,7 @@
 
             <!-- Return status card (nếu đã gửi yêu cầu) -->
             <div v-if="returnRequest" class="card border-0 shadow-sm p-4 mb-3"
-                :class="returnRequest.status === 'REJECTED' ? 'border-danger border' : returnRequest.status === 'APPROVED' ? 'border-success border' : ''">
+                :class="returnRequest.status === 'REJECTED' ? 'border-danger border' : returnRequest.status === 'REFUNDED' ? 'border-success border' : ''">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                     <h6 class="fw-bold mb-0">🔄 Yêu cầu trả hàng</h6>
                     <span class="badge px-3 py-2" :class="retStatusBadge(returnRequest.status)">
@@ -162,7 +162,7 @@
                 </div>
                 <p class="text-muted small mb-1">Lý do: <strong>{{ returnRequest.reason }}</strong></p>
                 <p v-if="returnRequest.description" class="text-muted small mb-1">{{ returnRequest.description }}</p>
-                <p class="small mb-1">Hoàn tiền dự kiến: <strong class="text-danger">{{
+                <p class="small mb-1">Hoàn tiền: <strong class="text-danger">{{
                     formatPrice(returnRequest.refundAmount || returnRequest.orderTotal) }}</strong></p>
                 <div v-if="returnRequest.note" class="alert py-2 small mt-2 mb-0"
                     :class="returnRequest.status === 'REJECTED' ? 'alert-danger' : 'alert-info'">
@@ -172,9 +172,11 @@
                 <div v-if="returnRequest.status === 'PENDING'" class="alert alert-warning py-2 small mt-2 mb-0">
                     ⏳ Nhân viên đang xem xét. Vui lòng chờ 1–2 ngày làm việc.
                 </div>
-                <div class="mt-2">
-                    <RouterLink to="/my-returns" class="btn btn-sm btn-outline-secondary">Xem chi tiết trả hàng
-                    </RouterLink>
+                <div v-else-if="returnRequest.status === 'ACCEPTED'" class="alert alert-info py-2 small mt-2 mb-0">
+                    📦 Yêu cầu đã được chấp nhận. Vui lòng gửi hàng về địa chỉ cửa hàng.
+                </div>
+                <div v-else-if="returnRequest.status === 'RECEIVED'" class="alert alert-primary py-2 small mt-2 mb-0">
+                    ✅ Hàng đã được nhận. Đang xử lý hoàn tiền cho bạn.
                 </div>
             </div>
 
@@ -244,9 +246,8 @@ const isPendingVnpay = computed(() =>
 const estimatedDelivery = computed(() => {
     if (!order.value) return null
     if (!['CONFIRMED', 'SHIPPING'].includes(order.value.status)) return null
-    const days = order.value.shippingMethod === 'EXPRESS' ? 2 : 4
     const date = new Date(order.value.createdAt)
-    date.setDate(date.getDate() + days)
+    date.setDate(date.getDate() + 3)
     return date.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
 })
 
@@ -344,13 +345,25 @@ function statusLabel(s) {
 }
 
 function retStatusLabel(s) {
-    return { PENDING: 'Đang chờ duyệt', PROCESSING: 'Đang xử lý', APPROVED: 'Đã duyệt hoàn tiền', REJECTED: 'Từ chối' }[s] || s
+    return {
+        PENDING: 'Đang chờ duyệt',
+        ACCEPTED: 'Đã chấp nhận',
+        RECEIVED: 'Đã nhận hàng',
+        REFUNDED: 'Đã hoàn tiền',
+        REJECTED: 'Bị từ chối',
+    }[s] || s
 }
 function retStatusIcon(s) {
-    return { PENDING: '⏳', PROCESSING: '🔄', APPROVED: '✅', REJECTED: '❌' }[s] || ''
+    return { PENDING: '⏳', ACCEPTED: '✓', RECEIVED: '📦', REFUNDED: '✅', REJECTED: '❌' }[s] || ''
 }
 function retStatusBadge(s) {
-    return { PENDING: 'bg-warning text-dark', PROCESSING: 'bg-info text-dark', APPROVED: 'bg-success', REJECTED: 'bg-danger' }[s] || 'bg-secondary'
+    return {
+        PENDING: 'bg-warning text-dark',
+        ACCEPTED: 'bg-info text-dark',
+        RECEIVED: 'bg-primary',
+        REFUNDED: 'bg-success',
+        REJECTED: 'bg-danger',
+    }[s] || 'bg-secondary'
 }
 
 function statusBadge(s) {

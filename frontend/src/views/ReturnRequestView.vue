@@ -23,6 +23,9 @@
                     <span class="fw-bold font-monospace text-primary">#{{ order.orderCode }}</span>
                     <span class="text-muted small">{{ formatDate(order.createdAt) }}</span>
                 </div>
+                <div v-if="returnDeadline" class="alert alert-warning py-2 small mb-0 mt-2">
+                    ⏰ <strong>Thời hạn trả hàng:</strong> {{ returnDeadline }} (7 ngày sau khi nhận)
+                </div>
             </div>
 
             <!-- Items -->
@@ -46,14 +49,11 @@
                     <span class="fw-bold text-danger small flex-shrink-0">{{ formatPrice(unit.unitPrice) }}</span>
                 </div>
 
-                <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="mt-3">
                     <button class="btn btn-link btn-sm p-0 text-secondary text-decoration-none"
                         @click="toggleAll">
                         {{ selectedUnitKeys.length === expandedUnits.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả' }}
                     </button>
-                    <span v-if="selectedUnitKeys.length > 0" class="small text-danger fw-semibold">
-                        Hoàn tiền dự kiến: {{ formatPrice(selectedRefundAmount) }}
-                    </span>
                 </div>
                 <div v-if="errors.items" class="text-danger small mt-1">{{ errors.items }}</div>
             </div>
@@ -81,23 +81,29 @@
                     <img v-if="imagePreview" :src="imagePreview" class="mt-2 rounded border" style="max-height:100px">
                 </div>
 
-                <div class="bg-light border rounded p-3 mb-3">
-                    <p class="fw-semibold small mb-2">🏦 Thông tin tài khoản nhận hoàn tiền</p>
+                <div class="bg-light border rounded p-3 mb-3" :class="{'border-danger': errors.bankName || errors.bankAccountNumber || errors.bankAccountName}">
+                    <p class="fw-semibold small mb-2">🏦 Thông tin tài khoản nhận hoàn tiền <span class="text-danger">*</span></p>
                     <div class="row g-2">
                         <div class="col-md-4">
-                            <input v-model="form.bankName" type="text" class="form-control form-control-sm"
+                            <input v-model="form.bankName" type="text"
+                                class="form-control form-control-sm" :class="{ 'is-invalid': errors.bankName }"
                                 placeholder="Tên ngân hàng (VD: Vietcombank)">
+                            <div v-if="errors.bankName" class="invalid-feedback">{{ errors.bankName }}</div>
                         </div>
                         <div class="col-md-4">
-                            <input v-model="form.bankAccountNumber" type="text" class="form-control form-control-sm"
+                            <input v-model="form.bankAccountNumber" type="text"
+                                class="form-control form-control-sm" :class="{ 'is-invalid': errors.bankAccountNumber }"
                                 placeholder="Số tài khoản"
                                 @input="form.bankAccountNumber = form.bankAccountNumber.replace(/\D/g, '')">
+                            <div v-if="errors.bankAccountNumber" class="invalid-feedback">{{ errors.bankAccountNumber }}</div>
                         </div>
                         <div class="col-md-4">
-                            <input v-model="form.bankAccountName" type="text" class="form-control form-control-sm"
+                            <input v-model="form.bankAccountName" type="text"
+                                class="form-control form-control-sm" :class="{ 'is-invalid': errors.bankAccountName }"
                                 placeholder="Tên chủ tài khoản (IN HOA)"
                                 style="text-transform:uppercase"
                                 @input="form.bankAccountName = form.bankAccountName.toUpperCase()">
+                            <div v-if="errors.bankAccountName" class="invalid-feedback">{{ errors.bankAccountName }}</div>
                         </div>
                     </div>
                 </div>
@@ -110,7 +116,6 @@
                         Gửi yêu cầu trả hàng
                     </button>
                     <RouterLink to="/orders" class="btn btn-outline-secondary">Hủy</RouterLink>
-                    <span class="text-muted small">⚠ Thời hạn trả: <strong>{{ returnDeadline }}</strong></span>
                 </div>
             </div>
         </div>
@@ -133,7 +138,7 @@ const imageFile = ref(null)
 const imagePreview = ref(null)
 const submitting = ref(false)
 const error = ref('')
-const errors = reactive({ items: '', reason: '' })
+const errors = reactive({ items: '', reason: '', bankName: '', bankAccountNumber: '', bankAccountName: '' })
 
 const form = reactive({
     reason: '',
@@ -155,7 +160,7 @@ const expandedUnits = computed(() => {
                 variantInfo: item.variantInfo,
                 quantity: item.quantity,
                 unitIndex: i,
-                unitPrice: (Number(item.subtotal) + Number(item.warrantyFee || 0)) / item.quantity,
+                unitPrice: Number(item.subtotal) / item.quantity, // subtotal already includes warrantyFee
             })
         }
     }
@@ -165,9 +170,24 @@ const expandedUnits = computed(() => {
 const selectedRefundAmount = computed(() => {
     const itemIds = new Set(selectedUnitKeys.value.map(k => Number(k.split('_')[0])))
     if (!order.value?.items) return 0
-    return order.value.items
+
+    const selectedTotal = order.value.items
         .filter(item => itemIds.has(item.id))
-        .reduce((sum, item) => sum + Number(item.subtotal) + Number(item.warrantyFee || 0), 0)
+        .reduce((sum, item) => sum + Number(item.subtotal), 0) // subtotal includes warranty
+
+    const isFullReturn = selectedUnitKeys.value.length === expandedUnits.value.length
+    if (isFullReturn) {
+        // Full return: refund everything the customer paid
+        return selectedTotal
+            + Number(order.value.shippingFee || 0)
+            - Number(order.value.discountAmount || 0)
+    }
+
+    // Partial return: proportionally deduct discount, no shipping refund
+    const totalItemsSubtotal = order.value.items.reduce((s, i) => s + Number(i.subtotal), 0)
+    const discountRatio = totalItemsSubtotal > 0 ? selectedTotal / totalItemsSubtotal : 0
+    const proportionalDiscount = Number(order.value.discountAmount || 0) * discountRatio
+    return Math.max(0, selectedTotal - proportionalDiscount)
 })
 
 const returnDeadline = computed(() => {
@@ -209,6 +229,9 @@ function onImageChange(e) {
 async function submit() {
     errors.items = ''
     errors.reason = ''
+    errors.bankName = ''
+    errors.bankAccountNumber = ''
+    errors.bankAccountName = ''
     error.value = ''
 
     if (selectedUnitKeys.value.length === 0) {
@@ -217,6 +240,18 @@ async function submit() {
     }
     if (!form.reason) {
         errors.reason = 'Vui lòng chọn lý do trả hàng'
+        return
+    }
+    if (!form.bankName.trim()) {
+        errors.bankName = 'Vui lòng nhập tên ngân hàng'
+        return
+    }
+    if (!form.bankAccountNumber.trim()) {
+        errors.bankAccountNumber = 'Vui lòng nhập số tài khoản'
+        return
+    }
+    if (!form.bankAccountName.trim()) {
+        errors.bankAccountName = 'Vui lòng nhập tên chủ tài khoản'
         return
     }
 

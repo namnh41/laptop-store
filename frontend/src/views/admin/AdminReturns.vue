@@ -3,7 +3,7 @@
     <div>
         <!-- Filters -->
         <div class="d-flex gap-3 align-items-center mb-4 flex-wrap">
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
                 <button v-for="s in statuses" :key="s.value" class="btn btn-sm"
                     :class="filter === s.value ? 'btn-primary' : 'btn-outline-secondary'"
                     @click="setFilter(s.value)">
@@ -80,13 +80,14 @@
         <!-- Detail Modal -->
         <div v-if="selected" class="modal fade show d-block" tabindex="-1"
             style="background:rgba(0,0,0,0.5)" @click.self="selected = null">
-            <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title">Chi tiết yêu cầu trả hàng — {{ selected.orderCode }}</h5>
                         <button class="btn-close" @click="selected = null"></button>
                     </div>
                     <div class="modal-body">
+                        <!-- Thông tin khách hàng -->
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
                                 <p class="mb-1"><strong>Khách hàng:</strong> {{ selected.userName }}</p>
@@ -104,31 +105,99 @@
                             </div>
                         </div>
 
+                        <!-- Sản phẩm hoàn trả -->
+                        <div v-if="selected.returnedItems?.length" class="mb-3">
+                            <p class="fw-semibold mb-2">
+                                Sản phẩm hoàn trả
+                                <span class="badge bg-secondary ms-1">{{ selected.returnType === 'PARTIAL' ? 'Một phần' : 'Toàn bộ' }}</span>
+                            </p>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Sản phẩm</th>
+                                            <th>SL</th>
+                                            <th class="text-end">Tiền</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="item in selected.returnedItems" :key="item.id">
+                                            <td>
+                                                <div class="fw-semibold small">{{ item.laptopName }}</div>
+                                                <div class="text-muted" style="font-size:0.75rem">{{ item.variantInfo }}</div>
+                                                <div class="text-secondary" style="font-size:0.75rem">🛡️ BH {{ item.warrantyMonths }} tháng</div>
+                                            </td>
+                                            <td>{{ item.quantity }}</td>
+                                            <td class="text-end fw-bold">{{ formatPrice(item.subtotal) }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Ảnh máy -->
                         <div v-if="selected.returnImageUrl" class="mb-3">
                             <p class="fw-semibold mb-1">Ảnh máy hoàn trả:</p>
                             <img :src="selected.returnImageUrl" class="img-thumbnail" style="max-height:200px">
                         </div>
 
+                        <!-- Ghi chú cũ -->
                         <div v-if="selected.note" class="alert alert-secondary py-2 small mb-3">
-                            <strong>Ghi chú staff:</strong> {{ selected.note }}
+                            <strong>Ghi chú:</strong> {{ selected.note }}
+                            <span v-if="selected.handledBy" class="text-muted ms-1">({{ selected.handledBy }})</span>
                         </div>
 
-                        <!-- Status update -->
-                        <div v-if="selected.status === 'PENDING' || selected.status === 'PROCESSING'"
-                            class="border-top pt-3">
-                            <p class="fw-semibold mb-2">Cập nhật trạng thái:</p>
-                            <div class="mb-2">
-                                <textarea v-model="staffNote" class="form-control form-control-sm" rows="2"
-                                    placeholder="Ghi chú (tùy chọn)..."></textarea>
+                        <!-- Status update actions -->
+                        <div class="border-top pt-3">
+                            <p class="fw-semibold mb-2">
+                                Trạng thái hiện tại:
+                                <span class="badge ms-1" :class="statusBadge(selected.status)">{{ statusLabel(selected.status) }}</span>
+                            </p>
+
+                            <!-- PENDING: Chấp nhận hoặc Từ chối -->
+                            <div v-if="selected.status === 'PENDING'">
+                                <div class="mb-2">
+                                    <textarea v-model="staffNote" class="form-control form-control-sm" rows="2"
+                                        placeholder="Ghi chú (tùy chọn)..."></textarea>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button class="btn btn-sm btn-success" @click="updateStatus('ACCEPTED')"
+                                        :disabled="updating">✓ Chấp nhận đơn trả</button>
+                                    <button class="btn btn-sm btn-danger" @click="updateStatus('REJECTED')"
+                                        :disabled="updating">✕ Từ chối</button>
+                                </div>
                             </div>
-                            <div class="d-flex gap-2">
-                                <button class="btn btn-sm btn-warning" @click="updateStatus('PROCESSING')"
-                                    :disabled="updating">Đang xử lý</button>
-                                <button class="btn btn-sm btn-success" @click="updateStatus('APPROVED')"
-                                    :disabled="updating">Chấp nhận & Hoàn tiền</button>
-                                <button class="btn btn-sm btn-danger" @click="updateStatus('REJECTED')"
-                                    :disabled="updating">Từ chối</button>
+
+                            <!-- ACCEPTED: Xác nhận đã nhận hàng -->
+                            <div v-else-if="selected.status === 'ACCEPTED'">
+                                <div class="mb-2">
+                                    <textarea v-model="staffNote" class="form-control form-control-sm" rows="2"
+                                        placeholder="Ghi chú (tùy chọn)..."></textarea>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button class="btn btn-sm btn-info" @click="updateStatus('RECEIVED')"
+                                        :disabled="updating">📦 Đã nhận hàng</button>
+                                    <button class="btn btn-sm btn-danger" @click="updateStatus('REJECTED')"
+                                        :disabled="updating">✕ Từ chối</button>
+                                </div>
                             </div>
+
+                            <!-- RECEIVED: Hoàn tiền -->
+                            <div v-else-if="selected.status === 'RECEIVED'">
+                                <div class="mb-2">
+                                    <textarea v-model="staffNote" class="form-control form-control-sm" rows="2"
+                                        placeholder="Ghi chú hoàn tiền (tùy chọn)..."></textarea>
+                                </div>
+                                <button class="btn btn-sm btn-success" @click="updateStatus('REFUNDED')"
+                                    :disabled="updating">💰 Đã hoàn tiền</button>
+                            </div>
+
+                            <!-- Terminal states -->
+                            <div v-else class="text-muted small">
+                                <span v-if="selected.status === 'REFUNDED'">✅ Đã xử lý xong — tiền đã được hoàn cho khách.</span>
+                                <span v-else-if="selected.status === 'REJECTED'">❌ Yêu cầu đã bị từ chối.</span>
+                            </div>
+
                             <div v-if="updateError" class="text-danger small mt-1">{{ updateError }}</div>
                         </div>
                     </div>
@@ -158,8 +227,9 @@ const updateError = ref('')
 const statuses = [
     { value: null, label: 'Tất cả' },
     { value: 'PENDING', label: 'Chờ xử lý' },
-    { value: 'PROCESSING', label: 'Đang xử lý' },
-    { value: 'APPROVED', label: 'Đã chấp nhận' },
+    { value: 'ACCEPTED', label: 'Đã chấp nhận' },
+    { value: 'RECEIVED', label: 'Đã nhận hàng' },
+    { value: 'REFUNDED', label: 'Đã hoàn tiền' },
     { value: 'REJECTED', label: 'Từ chối' },
 ]
 
@@ -205,6 +275,7 @@ async function updateStatus(status) {
             note: staffNote.value || null
         })
         selected.value = res.data.data
+        staffNote.value = ''
         await fetchReturns()
     } catch (e) {
         updateError.value = e.response?.data?.message || 'Lỗi cập nhật'
@@ -218,11 +289,23 @@ function truncate(str, len = 60) {
 }
 
 function statusLabel(s) {
-    return { PENDING: 'Chờ xử lý', PROCESSING: 'Đang xử lý', APPROVED: 'Đã chấp nhận', REJECTED: 'Từ chối' }[s] || s
+    return {
+        PENDING: 'Chờ xử lý',
+        ACCEPTED: 'Đã chấp nhận',
+        RECEIVED: 'Đã nhận hàng',
+        REFUNDED: 'Đã hoàn tiền',
+        REJECTED: 'Từ chối',
+    }[s] || s
 }
 
 function statusBadge(s) {
-    return { PENDING: 'bg-warning text-dark', PROCESSING: 'bg-info text-dark', APPROVED: 'bg-success', REJECTED: 'bg-danger' }[s] || 'bg-secondary'
+    return {
+        PENDING: 'bg-warning text-dark',
+        ACCEPTED: 'bg-info text-dark',
+        RECEIVED: 'bg-primary',
+        REFUNDED: 'bg-success',
+        REJECTED: 'bg-danger',
+    }[s] || 'bg-secondary'
 }
 
 function formatPrice(p) {

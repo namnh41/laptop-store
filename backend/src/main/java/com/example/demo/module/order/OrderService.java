@@ -209,8 +209,8 @@ public class OrderService {
         return orderRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
     }
 
-    public Page<Order> searchOrders(Order.OrderStatus status, String channel, String keyword, Pageable pageable) {
-        return orderRepository.searchOrders(status, channel, keyword, pageable);
+    public Page<Order> searchOrders(Order.OrderStatus status, String channel, String shippingMethod, String keyword, Pageable pageable) {
+        return orderRepository.searchOrders(status, channel, shippingMethod, keyword, pageable);
     }
 
     public Map<String, Long> countByStatus() {
@@ -219,6 +219,19 @@ public class OrderService {
             result.put(s.name(), orderRepository.countByStatus(s));
         }
         return result;
+    }
+
+    public Map<String, Object> dashboardStats() {
+        Map<String, Object> stats = new HashMap<>();
+        long total = 0;
+        for (Order.OrderStatus s : Order.OrderStatus.values()) {
+            long count = orderRepository.countByStatus(s);
+            stats.put(s.name(), count);
+            total += count;
+        }
+        stats.put("TOTAL", total);
+        stats.put("REVENUE", orderRepository.sumTotalRevenue());
+        return stats;
     }
 
     // ==================== CẬP NHẬT TRẠNG THÁI (STAFF/ADMIN) ====================

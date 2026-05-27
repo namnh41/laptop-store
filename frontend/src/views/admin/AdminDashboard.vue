@@ -34,8 +34,8 @@
                         <tbody>
                             <tr v-for="order in orders" :key="order.id">
                                 <td class="fw-bold text-primary">{{ order.orderCode }}</td>
-                                <td>{{ order.recipientName }}</td>
-                                <td class="text-danger fw-bold">{{ formatPrice(order.total) }}</td>
+                                <td>{{ order.customerName || order.recipientName }}</td>
+                                <td class="text-danger fw-bold">{{ formatPrice(order.finalAmount || order.total) }}</td>
                                 <td>
                                     <span class="badge" :class="statusBadge(order.status)">
                                         {{ statusLabel(order.status) }}
@@ -70,13 +70,17 @@ const stats = ref([
 onMounted(async () => {
     loading.value = true
     try {
-        const res = await api.get('/orders', { params: { page: 0, size: 10 } })
-        const data = res.data.data
-        orders.value = data.content || []
-        stats.value[0].value = data.totalElements || 0
-        stats.value[1].value = formatPrice(orders.value.filter(o => o.status === 'DELIVERED').reduce((s, o) => s + o.total, 0))
-        stats.value[2].value = orders.value.filter(o => o.status === 'SHIPPING').length
-        stats.value[3].value = orders.value.filter(o => o.status === 'CANCELLED').length
+        const [ordersRes, statsRes] = await Promise.all([
+            api.get('/orders/admin', { params: { page: 0, size: 10 } }),
+            api.get('/orders/admin/dashboard-stats'),
+        ])
+        orders.value = ordersRes.data.data?.content || []
+        const s = statsRes.data.data || {}
+        const total = (s.PENDING || 0) + (s.CONFIRMED || 0) + (s.SHIPPING || 0) + (s.DELIVERED || 0) + (s.CANCELLED || 0) + (s.RETURNED || 0)
+        stats.value[0].value = total
+        stats.value[1].value = formatPrice(s.REVENUE || 0)
+        stats.value[2].value = s.SHIPPING || 0
+        stats.value[3].value = s.CANCELLED || 0
     } catch (e) { console.error(e) }
     finally { loading.value = false }
 })

@@ -34,6 +34,11 @@ public class UserService {
         return userRepository.findAll();
     }
 
+    public List<User> findStaff() {
+        return userRepository.findByRoleNames(
+                java.util.List.of(Role.RoleName.ADMIN, Role.RoleName.STAFF));
+    }
+
     public User findById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User không tồn tại: " + id));
@@ -111,6 +116,10 @@ public class UserService {
 
     public long countOrders(Long userId) {
         return orderRepository.countByUserId(userId);
+    }
+
+    public java.math.BigDecimal totalSpent(Long userId) {
+        return orderRepository.sumTotalByUserId(userId);
     }
 
     @Transactional

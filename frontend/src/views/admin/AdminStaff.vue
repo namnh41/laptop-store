@@ -1,10 +1,16 @@
 <!-- src/views/admin/AdminStaff.vue -->
 <template>
     <div>
+        <div v-if="!authStore.isAdmin" class="alert alert-warning">
+            Bạn không có quyền truy cập trang này. Chỉ ADMIN mới có thể quản lý nhân viên.
+        </div>
+        <template v-else>
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div></div>
             <button class="btn btn-primary" @click="openCreate">+ Thêm nhân viên</button>
         </div>
+
+        <div v-if="fetchError" class="alert alert-danger mb-3">{{ fetchError }}</div>
 
         <div class="card border-0 shadow-sm">
             <div v-if="loading" class="text-center py-4">
@@ -40,8 +46,8 @@
                                 <div class="d-flex gap-1">
                                     <button class="btn btn-sm btn-outline-primary" @click="openEdit(u)">Sửa</button>
                                     <button class="btn btn-sm btn-outline-secondary" @click="resetPassword(u)"
-                                        title="Đặt lại mật khẩu & gửi email">🔑</button>
-                                    <button v-if="u.role !== 'ADMIN'" class="btn btn-sm btn-outline-danger"
+                                        :disabled="isSelf(u)" title="Đặt lại mật khẩu">🔑</button>
+                                    <button v-if="!isSelf(u)" class="btn btn-sm btn-outline-danger"
                                         @click="deleteStaff(u)">Xóa</button>
                                 </div>
                             </td>
@@ -76,14 +82,21 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">SĐT</label>
-                                <input v-model="modal.form.phone" type="text" class="form-control">
+                                <input v-model="modal.form.phone" type="text" class="form-control"
+                                    maxlength="10" @input="modal.form.phone = modal.form.phone.replace(/\D/g,'')"
+                                    :class="{ 'is-invalid': modal.form.phone && !isValidPhone(modal.form.phone) }"
+                                    placeholder="0912345678">
+                                <div class="invalid-feedback">SĐT phải 10 số, bắt đầu 03x-09x</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Vai trò</label>
-                                <select v-model="modal.form.role" class="form-select">
+                                <select v-model="modal.form.role" class="form-select"
+                                    :disabled="modal.isEdit && modal.editId === authStore.user?.id">
                                     <option value="STAFF">STAFF</option>
                                     <option value="ADMIN">ADMIN</option>
                                 </select>
+                                <small v-if="modal.isEdit && modal.editId === authStore.user?.id"
+                                    class="text-muted">Không thể thay đổi vai trò của chính mình</small>
                             </div>
                             <div v-if="!modal.isEdit" class="col-md-6">
                                 <label class="form-label">Mật khẩu <span class="text-danger">*</span></label>
@@ -110,15 +123,19 @@
                 </div>
             </div>
         </div>
+        </template>
     </div>
 </template>
 
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 import api from '../../api/axios'
+import { useAuthStore } from '../../stores/authStore'
 
+const authStore = useAuthStore()
 const staff = ref([])
 const loading = ref(false)
+const fetchError = ref('')
 
 const modal = reactive({
     open: false,
@@ -130,15 +147,18 @@ const modal = reactive({
     form: { fullName: '', email: '', phone: '', role: 'STAFF', password: '' }
 })
 
-onMounted(fetchStaff)
+onMounted(() => { if (authStore.isAdmin) fetchStaff() })
 
 async function fetchStaff() {
     loading.value = true
+    fetchError.value = ''
     try {
         const res = await api.get('/users/staff')
         staff.value = res.data.data || []
-    } catch (e) { console.error(e) }
-    finally { loading.value = false }
+    } catch (e) {
+        fetchError.value = e.response?.data?.message || 'Không thể tải danh sách nhân viên'
+        console.error(e)
+    } finally { loading.value = false }
 }
 
 function openCreate() {
@@ -148,6 +168,15 @@ function openCreate() {
     modal.showPwd = false
     modal.form = { fullName: '', email: '', phone: '', role: 'STAFF', password: '' }
     modal.open = true
+}
+
+function isValidPhone(p) {
+    if (!p) return true // phone is optional
+    return /^0[3-9]\d{8}$/.test(p.replace(/[\s-]/g, ''))
+}
+
+function isSelf(u) {
+    return u.id === authStore.user?.id
 }
 
 function openEdit(u) {
@@ -162,6 +191,12 @@ async function saveModal() {
     if (!modal.form.fullName.trim()) { modal.error = 'Vui lòng nhập họ tên'; return }
     if (!modal.isEdit && (!modal.form.email.trim() || !modal.form.password.trim())) {
         modal.error = 'Vui lòng nhập đầy đủ email và mật khẩu'; return
+    }
+    if (modal.form.phone && !isValidPhone(modal.form.phone)) {
+        modal.error = 'Số điện thoại không hợp lệ (phải 10 số, bắt đầu 03x-09x)'; return
+    }
+    if (modal.isEdit && modal.editId === authStore.user?.id && modal.form.role !== 'ADMIN') {
+        modal.error = 'Không thể thay đổi vai trò của chính mình'; return
     }
     modal.saving = true
     modal.error = ''
@@ -194,6 +229,11 @@ async function resetPassword(u) {
 }
 
 async function deleteStaff(u) {
+    if (isSelf(u)) { alert('Không thể xóa tài khoản của chính mình'); return }
+    if (u.role === 'ADMIN') {
+        const adminCount = staff.value.filter(s => s.role === 'ADMIN').length
+        if (adminCount <= 1) { alert('Không thể xóa Admin duy nhất còn lại trong hệ thống'); return }
+    }
     if (!confirm(`Xóa nhân viên ${u.fullName}?`)) return
     try {
         await api.delete(`/users/staff/${u.id}`)

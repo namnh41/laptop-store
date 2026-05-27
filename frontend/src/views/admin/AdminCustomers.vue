@@ -35,6 +35,7 @@
                                 <th>Đăng ký qua</th>
                                 <th>Ngày tham gia</th>
                                 <th class="text-center">Đơn hàng</th>
+                                <th class="text-end">Tổng chi tiêu</th>
                                 <th class="text-center">Trạng thái</th>
                                 <th class="text-center">Thao tác</th>
                             </tr>
@@ -76,6 +77,13 @@
                                         {{ c.totalOrders || 0 }}
                                     </button>
                                 </td>
+                                <!-- Tổng chi tiêu -->
+                                <td class="text-end">
+                                    <span v-if="c.totalSpent > 0" class="fw-semibold text-danger small">
+                                        {{ formatPrice(c.totalSpent) }}
+                                    </span>
+                                    <span v-else class="text-muted small">—</span>
+                                </td>
                                 <!-- Trạng thái -->
                                 <td class="text-center">
                                     <span class="badge" :class="c.isActive ? 'bg-success' : 'bg-secondary'">
@@ -100,7 +108,7 @@
                                 </td>
                             </tr>
                             <tr v-if="customers.length === 0">
-                                <td colspan="7" class="text-center text-muted py-5">
+                                <td colspan="8" class="text-center text-muted py-5">
                                     <div class="fs-3 mb-2">👤</div>
                                     Không tìm thấy khách hàng nào
                                 </td>

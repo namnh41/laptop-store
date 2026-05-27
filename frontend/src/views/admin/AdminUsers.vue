@@ -1,6 +1,9 @@
 <template>
     <div>
-        <div class="card border-0 shadow-sm">
+        <div v-if="!authStore.isAdmin" class="alert alert-warning">
+            Bạn không có quyền truy cập trang này. Chỉ ADMIN mới có thể quản lý tài khoản.
+        </div>
+        <div v-else class="card border-0 shadow-sm">
             <div class="card-body p-0">
                 <div v-if="loading" class="text-center py-4">
                     <div class="spinner-border text-primary"></div>
@@ -51,11 +54,15 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '../../api/axios'
+import { useAuthStore } from '../../stores/authStore'
 
+const authStore = useAuthStore()
 const users = ref([])
 const loading = ref(false)
 
-onMounted(() => fetchUsers())
+onMounted(() => {
+    if (authStore.isAdmin) fetchUsers()
+})
 
 async function fetchUsers() {
     loading.value = true

@@ -1,0 +1,61 @@
+# BRIX Laptop Store
+
+Đây là dự án tốt nghiệp của tôi và chỉ dùng để demo
+
+Stack: Java Spring Boot + Vue.js 3 + MySQL
+Package: com.example.demo
+URL prefix: /laptops
+
+## đã làm
+
+- Bỏ trang đơn trả hàng (my-returns) - đã xóa route, RouterLink, menu item
+- Bỏ trang admin/users - đã xóa route + menu item
+- Trang orders: review button đã hoạt động, ngày giao dự kiến +3 ngày
+- Trang orders + chi tiết đơn: shipping fee hiển thị từ backend (50k/100k đã đúng trong DB)
+- Trang admin/orders: thêm filter shipping method, thêm info vận chuyển + phí ship + bảo hành + giảm giá vào modal chi tiết
+- Trang yêu cầu trả hàng: refund calculation đã sửa (full return = order.total, partial = proportional discount deducted)
+  - Backend ReturnController.java đã fix double-count warrantyFee
+- Trang POS: chỉ tiền mặt và chuyển khoản, validate phone
+- Trang profile: bỏ đơn trả hàng
+- Navbar: bỏ đơn trả hàng khỏi dropdown user
+- Trang quản lý khách hàng: thêm cột "Tổng chi tiêu" (backend tính SUM(total) các đơn DELIVERED)
+- Trang quản lý mã giảm giá: chỉ còn BRAND + CATEGORY
+- Trang quản lý nhân viên: validate phone, không xóa/đổi vai trò bản thân, không xóa admin duy nhất
+- Trang thống kê (AdminDashboard): sửa dùng /orders/admin/dashboard-stats endpoint mới để lấy số liệu chính xác
+- Brand logos trong navbar + AdminBrandsCategories (Simple Icons CDN)
+- AdminUsers.vue: chỉ ADMIN mới load dữ liệu, STAFF thấy warning
+- Backend AccessDeniedException handler (GlobalExceptionHandler) trả 403 thay vì 400
+- Trang checkout: sửa lỗi coupon - LaptopDetailView.vue dùng laptop.value.brandId thay vì laptop.value.brand?.id
+- Backend application.properties: thêm spring.jackson.serialization.write-dates-as-timestamps=false
+- OrderController: thêm updatedAt vào OrderResponse và toResponse
+- Luồng trả hàng mới: PENDING → ACCEPTED → RECEIVED → REFUNDED / REJECTED
+  - ReturnController.java: chỉ set order.status = RETURNED khi REFUNDED (không phải ACCEPTED)
+  - ReturnController.java: thêm OrderItemDto + returnedItems (kèm serialNumber) vào ReturnResponse
+  - AdminReturns.vue: viết lại hoàn toàn với luồng trạng thái mới + bảng SP hoàn trả + serial number
+  - OrdersView.vue: cập nhật retLabel/retBadge cho trạng thái mới + thêm phí ship vào footer
+  - OrderDetailView.vue: cập nhật retStatusLabel/Icon/Badge cho trạng thái mới
+  - ReturnRequestView.vue: validate bắt buộc bankName/bankAccountNumber/bankAccountName + hiện deadline rõ hơn
+- Trang orders: hiển thị phí ship trong footer
+- Trang orders + chi tiết đơn: serialNumber đã hiển thị (OrdersView line 134, OrderDetailView line 82-84)
+
+## Cần làm tiếp
+
+(không còn task tồn đọng chính)
+
+## Ghi chú cần nhớ
+- KHÔNG commit code, user sẽ tự commit
+- Trước khi hết session, cập nhật file này
+- Backend: Spring Boot 4.0.3, Java 17
+- Frontend: Vue.js 3, Vite port 5173
+- item.subtotal trong OrderItem đã BAO GỒM warrantyFee (price*qty + wFee)
+- Shipping fee: STANDARD=50,000đ, EXPRESS=100,000đ (trong OrderService.java)
+- OrderController có endpoint mới: GET /orders/admin/dashboard-stats
+- UserController có field mới: totalSpent (BigDecimal)
+- OrderRepository có query mới: sumTotalByUserId, sumTotalRevenue
+- AdminOrders filter mới: filterShipping (param: shippingMethod=STANDARD/EXPRESS)
+- Return status mới: PENDING → ACCEPTED → RECEIVED → REFUNDED / REJECTED
+  - Chỉ khi REFUNDED thì order.status = RETURNED
+  - ReturnResponse có returnedItems (List<OrderItemDto> với serialNumber)
+- LaptopDetailView.handleBuyNow: dùng laptop.value.brandId (không phải laptop.value.brand?.id)
+- application.properties: write-dates-as-timestamps=false (LocalDateTime → ISO string)
+- OrderResponse: có thêm field updatedAt (String)

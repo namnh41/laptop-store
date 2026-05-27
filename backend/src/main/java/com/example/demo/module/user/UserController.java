@@ -171,6 +171,7 @@ public class UserController {
                 .map(u -> {
                     UserResponse dto = toResponse(u);
                     dto.totalOrders = userService.countOrders(u.getId());
+                    dto.totalSpent  = userService.totalSpent(u.getId());
                     dto.createdAt   = u.getCreatedAt();
                     dto.isActive    = u.getIsActive();
                     return dto;
@@ -200,11 +201,8 @@ public class UserController {
     @GetMapping("/staff")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<UserResponse>>> getStaff() {
-        List<UserResponse> list = userService.findAll().stream()
-                .filter(u -> {
-                    String rn = u.getRole().getName().name();
-                    return "ADMIN".equals(rn) || "STAFF".equals(rn);
-                })
+        List<UserResponse> list = userService.findStaff()
+                .stream()
                 .map(u -> {
                     UserResponse dto = toResponse(u);
                     dto.mustChangePassword = u.getMustChangePassword();
@@ -356,6 +354,7 @@ public class UserController {
         public java.time.LocalDateTime createdAt;
         public Boolean isActive;
         public Long totalOrders;
+        public java.math.BigDecimal totalSpent;
         public Boolean mustChangePassword;
     }
 

@@ -191,21 +191,6 @@
                                 </select>
                             </div>
 
-                            <!-- Tự động phát (WELCOME, BIRTHDAY) -->
-                            <div v-if="form.couponType === 'WELCOME' || form.couponType === 'BIRTHDAY'"
-                                class="col-md-6">
-                                <label class="form-label fw-bold">Tự động phát mã</label>
-                                <div class="form-check form-switch mt-2">
-                                    <input class="form-check-input" type="checkbox" v-model="form.autoIssue"
-                                        id="autoIssue">
-                                    <label class="form-check-label" for="autoIssue">
-                                        {{ form.couponType === 'WELCOME'
-                                            ? 'Tự phát khi đăng ký tài khoản'
-                                            : 'Tự phát vào tháng sinh nhật' }}
-                                    </label>
-                                </div>
-                            </div>
-
                             <!-- Loại giảm -->
                             <div class="col-md-4">
                                 <label class="form-label fw-bold">Loại giảm *</label>
@@ -343,7 +328,7 @@ const defaultForm = () => ({
     code: '', description: '', discountType: 'PERCENT',
     discountValue: null, maxDiscount: null, minOrderAmount: null,
     usageLimit: null, startDate: '', endDate: '', isActive: true,
-    couponType: 'GENERAL', brandId: null, categoryId: null, autoIssue: false
+    couponType: 'BRAND', brandId: null, categoryId: null
 })
 
 const form = ref(defaultForm())
@@ -351,18 +336,12 @@ const form = ref(defaultForm())
 onMounted(() => { fetchCoupons(); fetchBrandsCategories() })
 
 const couponTypes = [
-    { value: 'GENERAL', label: 'Thông thường', icon: '🎟' },
-    { value: 'WELCOME', label: 'Chào mừng', icon: '👋' },
-    { value: 'BIRTHDAY', label: 'Sinh nhật', icon: '🎂' },
     { value: 'BRAND', label: 'Thương hiệu', icon: '🏷' },
     { value: 'CATEGORY', label: 'Dòng máy', icon: '💻' },
 ]
 
 function couponTypeDesc(type) {
     const map = {
-        GENERAL: 'Áp dụng cho tất cả đơn hàng, khách nhập mã khi checkout',
-        WELCOME: 'Tự động phát khi khách đăng ký tài khoản mới',
-        BIRTHDAY: 'Tự động phát vào tháng sinh nhật của khách hàng',
         BRAND: 'Chỉ áp dụng cho laptop của một thương hiệu cụ thể',
         CATEGORY: 'Chỉ áp dụng cho laptop thuộc một danh mục cụ thể',
     }
@@ -434,10 +413,9 @@ function openForm(coupon = null) {
             startDate: coupon.startDate ? coupon.startDate.slice(0, 16) : '',
             endDate: coupon.endDate ? coupon.endDate.slice(0, 16) : '',
             isActive: coupon.isActive,
-            couponType: coupon.couponType || 'GENERAL',
+            couponType: coupon.couponType || 'BRAND',
             brandId: coupon.brandId || null,
             categoryId: coupon.categoryId || null,
-            autoIssue: coupon.autoIssue || false,
         }
     } else {
         form.value = defaultForm()
